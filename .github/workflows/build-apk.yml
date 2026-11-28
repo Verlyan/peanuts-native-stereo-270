@@ -37,10 +37,10 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > android/app/local.properties
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> $GITHUB_ENV
 
-      - name: Build on-device packer stage
+      - name: Build Peanuts on-device packer stage
         run: |
-          chmod +x android/ondevice/build.sh
-          ./android/ondevice/build.sh /tmp/nxwork
+          chmod +x android/ondevice/build.sh peanuts/scripts/ondevice-stage.sh dm/peanuts/pack_worker/build.sh
+          ./peanuts/scripts/ondevice-stage.sh /tmp/nxwork
 
       - name: Build Test APK
         working-directory: android/app
