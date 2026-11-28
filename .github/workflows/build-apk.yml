@@ -48,7 +48,7 @@ jobs:
         working-directory: android/app
         run: |
           chmod +x gradlew
-          ./gradlew -PnxPackStage=/tmp/nxwork/stage -PnxApp=peanuts -PnxAppId=peanuts_dev apk
+          ./gradlew -PnxPackStage=/tmp/nxwork/stage -PnxApp=peanuts -PnxAppId=peanutsdev apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
