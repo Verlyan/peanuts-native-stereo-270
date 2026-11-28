@@ -21,18 +21,18 @@ static _Atomic bool g_builtin_speaker;
 static _Atomic bool g_swap_override;
 static _Atomic bool g_swap;
 static void audio_swap_update(void) {
-    bool s = atomic_load_explicit(&g_swap_override, memory_order_relaxed) || (atomic_load_explicit(&g_rotation, memory_order_relaxed) == 3 && atomic_load_explicit(&g_builtin_speaker, memory_order_relaxed));
+    bool s = atomic_load_explicit(&g_swap_override, memory_order_relaxed) || ((atomic_load_explicit(&g_rotation, memory_order_relaxed) == 3 || atomic_load_explicit(&g_rotation, memory_order_relaxed) == 2) && atomic_load_explicit(&g_builtin_speaker, memory_order_relaxed));
     atomic_store_explicit(&g_swap, s, memory_order_relaxed);
 }
 void nxhost_audio_set_rotation(int rotation) {
     atomic_store_explicit(&g_rotation, rotation, memory_order_relaxed);
     audio_swap_update();
 }
-void nxhost_audio_set_builtin_speaker(bool on) {
+__attribute__((visibility("default"))) void nxhost_audio_set_builtin_speaker(bool on) {
     atomic_store_explicit(&g_builtin_speaker, on, memory_order_relaxed);
     audio_swap_update();
 }
-void nxhost_audio_set_swap_override(bool on) {
+__attribute__((visibility("default"))) void nxhost_audio_set_swap_override(bool on) {
     atomic_store_explicit(&g_swap_override, on, memory_order_relaxed);
     audio_swap_update();
 }
