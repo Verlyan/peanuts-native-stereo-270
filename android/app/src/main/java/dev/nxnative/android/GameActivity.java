@@ -93,7 +93,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             int t = d.getType();
             if (t == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) speaker = true;
             else if (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                     t == AudioDeviceInfo.TYPE_USB_HEADSET || t == AudioDeviceInfo.TYPE_USB_DEVICE ||
+                     t == AudioDeviceInfo.TYPE_USB_HEADSET ||
                      t == AudioDeviceInfo.TYPE_WIRED_HEADSET || t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
                      t == AudioDeviceInfo.TYPE_HEARING_AID) external = true;
         }

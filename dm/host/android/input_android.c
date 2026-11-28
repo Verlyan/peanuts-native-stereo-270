@@ -402,7 +402,7 @@ static pthread_mutex_t g_mo_mu = PTHREAD_MUTEX_INITIALIZER;   // start / stop
 static pthread_t g_mo_th; static _Atomic int g_mo_run; static ALooper *_Atomic g_mo_looper; static int g_mo_on;
 static _Atomic int g_rotation = 1;   // a phone held in landscape, its top to the left, until the launcher says
 void nxhost_motion_sens(float f) { dm_motion_sens(f); }
-void nxhost_motion_rotation(int r) { atomic_store(&g_rotation, r & 3); }
+void nxhost_motion_rotation(int r) { atomic_store(&g_rotation, r & 3); nxhost_audio_set_rotation(r & 3); }
 static int env_off(const char *n) { const char *e = getenv(n); return e && !strcmp(e, "0"); }
 
 // ---- A controller's own motion sensors (the launcher's PadMotion.java reads them): the six-axis sensor of the player the device has ----
