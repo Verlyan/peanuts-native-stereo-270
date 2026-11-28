@@ -1,0 +1,46 @@
+name: Build Test APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - '*'
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK & NDK 28.2.13676358
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;28.2.13676358 build-tools;35.0.0 platforms;android-36'
+
+      - name: Write local.properties
+        run: echo "sdk.dir=$ANDROID_HOME" > android/app/local.properties
+
+      - name: Build on-device packer stage
+        run: |
+          chmod +x android/ondevice/build.sh
+          ./android/ondevice/build.sh /tmp/nxwork
+
+      - name: Build Test APK
+        working-directory: android/app
+        run: |
+          chmod +x gradlew
+          ./gradlew -PnxPackStage=/tmp/nxwork/stage apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: peanuts-native-test-apk
+          path: android/app/out/*.apk
+
