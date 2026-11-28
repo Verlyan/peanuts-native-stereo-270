@@ -44,6 +44,12 @@ jobs:
           chmod +x android/ondevice/build.sh peanuts/scripts/ondevice-stage.sh dm/peanuts/pack_worker/build.sh
           ./peanuts/scripts/ondevice-stage.sh /tmp/nxwork
 
+      - name: Restore persistent debug keystore
+        run: |
+          mkdir -p ~/.android
+          echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > ~/.android/debug.keystore
+
+
       - name: Build Peanuts Dev APK
         working-directory: android/app
         run: |
