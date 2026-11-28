@@ -13,8 +13,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Linux build tools (zsh, cmake, ninja, shasum)
-        run: sudo apt-get update && sudo apt-get install -y zsh cmake ninja-build perl curl
+      - name: Install Linux build tools & fontTools
+        run: |
+          sudo apt-get update && sudo apt-get install -y zsh cmake ninja-build perl curl
+          python3 -m pip install fonttools
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -42,15 +44,15 @@ jobs:
           chmod +x android/ondevice/build.sh peanuts/scripts/ondevice-stage.sh dm/peanuts/pack_worker/build.sh
           ./peanuts/scripts/ondevice-stage.sh /tmp/nxwork
 
-      - name: Build Test APK
+      - name: Build Peanuts Dev APK
         working-directory: android/app
         run: |
           chmod +x gradlew
-          ./gradlew -PnxPackStage=/tmp/nxwork/stage apk
+          ./gradlew -PnxPackStage=/tmp/nxwork/stage -PnxApp=peanuts -PnxAppId=peanuts_dev apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: peanuts-native-test-apk
+          name: peanuts-native-dev-apk
           path: android/app/out/*.apk
 
