@@ -13,6 +13,25 @@ typedef struct aa_out *au_t; typedef int32_t au_status_t;   // an AAudio stream 
 #endif
 #include <stdatomic.h>
 #include <unistd.h>
+// #270: with the built-in speakers the physical left/right is mirrored by Surface.ROTATION_270 (reverse-landscape), so the played L/R is swapped.
+// Two inputs, one derived flag: g_rotation is stored by the motionRotation JNI body, g_builtin_speaker by Native.setAudioBuiltinSpeaker from the
+// AudioDeviceCallback. Both setters recompute g_swap; the AAudio callback reads it with one relaxed load, no lock and no Android call on the RT thread.
+static _Atomic int  g_rotation;          // Surface.ROTATION_0/90/180/270 as 0/1/2/3
+static _Atomic bool g_builtin_speaker;
+static _Atomic bool g_swap;
+static void audio_swap_update(void) {
+    bool s = atomic_load_explicit(&g_rotation, memory_order_relaxed) == 3 &&   // Surface.ROTATION_270
+             atomic_load_explicit(&g_builtin_speaker, memory_order_relaxed);
+    atomic_store_explicit(&g_swap, s, memory_order_relaxed);
+}
+void nxhost_audio_set_rotation(int rotation) {
+    atomic_store_explicit(&g_rotation, rotation, memory_order_relaxed);
+    audio_swap_update();
+}
+void nxhost_audio_set_builtin_speaker(bool on) {
+    atomic_store_explicit(&g_builtin_speaker, on, memory_order_relaxed);
+    audio_swap_update();
+}
 
 enum { FMT_PCM16 = 2, STATE_STARTED = 0, STATE_STOPPED = 1, RATE = 48000 };
 enum { BK_NONE, BK_AU, BK_NULL };   // what is consuming an output's queue right now (aout.backend)
@@ -137,7 +156,14 @@ static uint64_t pull_x(aout *a, uint8_t *dst, uint64_t n, int pad) {   // PEANUT
 static void pull(aout *a, uint8_t *dst, uint64_t n) { pull_x(a, dst, n, 1); }   // PEANUTS
 static int device_channels(const aout *a) { return a->ch == 6 ? 2 : a->ch; }
 static uint64_t pull_device_x(aout *a, uint8_t *dst, uint64_t bytes, int pad) {   // PEANUTS: pad as pull_x; returns the device bytes made (whole frames)
-    if (a->ch != 6) return pull_x(a, dst, bytes, pad);
+    if (a->ch != 6) {
+        uint64_t n = pull_x(a, dst, bytes, pad);
+        if (atomic_load_explicit(&g_swap, memory_order_relaxed)) {   // #270: the built-in speakers, reverse-landscape
+            int16_t *s = (int16_t *)dst;
+            for (uint64_t i = 0; i + 1 < n / 2; i += 2) { int16_t t = s[i]; s[i] = s[i + 1]; s[i + 1] = t; }
+        }
+        return n;
+    }
     enum { BLOCK = 128, CF = 32768, CC = 23167, CL = 8224, CB = 23167 };
     int16_t scratch[BLOCK * 6], *out = (int16_t *)dst;
     uint64_t frames = bytes / (2 * sizeof *out), done = 0;
@@ -150,6 +176,7 @@ static uint64_t pull_device_x(aout *a, uint8_t *dst, uint64_t bytes, int pad) { 
             int64_t c = (int64_t)p[2] * CC + (int64_t)p[3] * CL;
             int64_t l = ((int64_t)p[0] * CF + c + (int64_t)p[4] * CB) >> 15;
             int64_t r = ((int64_t)p[1] * CF + c + (int64_t)p[5] * CB) >> 15;
+            if (atomic_load_explicit(&g_swap, memory_order_relaxed)) { int64_t t = l; l = r; r = t; }   // #270: after the downmix, what the user hears
             *out++ = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
             *out++ = (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
         }

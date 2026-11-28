@@ -72,7 +72,12 @@ static void j_touch_state(JNIEnv *env, jclass c, jlongArray pressed, jfloatArray
 }
 static jboolean j_motion_start(JNIEnv *env, jclass c) { (void)env; (void)c; return nxhost_motion_start(); }
 static void j_motion_stop(JNIEnv *env, jclass c) { (void)env; (void)c; nxhost_motion_stop(); }
-static void j_motion_rotation(JNIEnv *env, jclass c, jint r) { (void)env; (void)c; nxhost_motion_rotation(r); }
+static void j_motion_rotation(JNIEnv *env, jclass c, jint r) {
+    (void)env; (void)c;
+    nxhost_audio_set_rotation(r);   // #270: the built-in speakers' L/R follows the screen's physical side
+    nxhost_motion_rotation(r);
+}
+static void j_set_audio_builtin_speaker(JNIEnv *env, jclass c, jboolean on) { (void)env; (void)c; nxhost_audio_set_builtin_speaker(on == JNI_TRUE); }
 
 // Rumble: listener.onRumble(player: Int, intensity: Float, sharpness: Float), called on the host's rumble thread (attached to the VM once, for its life)
 static jobject _Atomic g_listener; static jmethodID g_on_rumble;
@@ -118,6 +123,7 @@ static const JNINativeMethod k_methods[] = {
     {"motionStart", "()Z", (void *)j_motion_start},
     {"motionStop", "()V", (void *)j_motion_stop},
     {"motionRotation", "(I)V", (void *)j_motion_rotation},
+    {"setAudioBuiltinSpeaker", "(Z)V", (void *)j_set_audio_builtin_speaker},
     {"setRumbleListener", "(Ljava/lang/Object;)V", (void *)j_rumble_listener},
     {"rumbleRoute", "(IZ)V", (void *)j_rumble_route},
     {"lifecycle", "(I)V", (void *)j_lifecycle},

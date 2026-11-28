@@ -101,6 +101,20 @@ int main(void) {
     aa_render(NULL, &O, out, BURST);
     for (int f = 0; f < NB * BF; f++) assert(out[f * 2] == 10000 + 7070 && out[f * 2 + 1] == 7070);
     for (int f = NB * BF; f < BURST; f++) assert(out[f * 2] == 0 && out[f * 2 + 1] == 0);
+    // #270: with the built-in speakers in reverse-landscape the stereo L/R is exchanged; any other rotation, or another route, leaves it
+    setup(0); memset(out, 0x55, sizeof out);
+    nxhost_audio_set_rotation(3); nxhost_audio_set_builtin_speaker(true);   // Surface.ROTATION_270, built-in speakers
+    aa_render(NULL, &O, out, BURST);
+    for (int f = 0; f < NB * BF; f++) assert(out[f * 2] == 7070 && out[f * 2 + 1] == 10000 + 7070);
+    setup(0); memset(out, 0x55, sizeof out);
+    nxhost_audio_set_rotation(1); nxhost_audio_set_builtin_speaker(true);   // Surface.ROTATION_90: no swap
+    aa_render(NULL, &O, out, BURST);
+    for (int f = 0; f < NB * BF; f++) assert(out[f * 2] == 10000 + 7070 && out[f * 2 + 1] == 7070);
+    setup(0); memset(out, 0x55, sizeof out);
+    nxhost_audio_set_rotation(3); nxhost_audio_set_builtin_speaker(false);  // reverse-landscape, wired / Bluetooth: no swap
+    aa_render(NULL, &O, out, BURST);
+    for (int f = 0; f < NB * BF; f++) assert(out[f * 2] == 10000 + 7070 && out[f * 2 + 1] == 7070);
+    nxhost_audio_set_rotation(0); nxhost_audio_set_builtin_speaker(false);  // neutral for the rest of the test
     assert(atomic_load(&A.under_n) >= 1 && atomic_load(&A.under_b) == (BURST - NB * BF) * 12);   // the shortfall in the guest's 6-channel bytes (one underrun per 128-frame pull that found the queue empty)
     assert(atomic_load(&A.rel_tail) == NB);
     int bad; unsigned plain = run(0, &bad), fed = run(1, &bad);

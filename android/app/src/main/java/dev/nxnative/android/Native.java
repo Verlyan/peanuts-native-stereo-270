@@ -81,6 +81,10 @@ final class Native {
     /** Display.getRotation(). */
     static native void motionRotation(int rotation);
 
+
+    /** The active audio output is the built-in speaker, and nothing else (GameActivity's AudioDeviceCallback): the host then swaps L/R in reverse-landscape (#270). */
+    static native void setAudioBuiltinSpeaker(boolean on);
+
     /** 0 onPause, 1 onStop, 2 onStart, 3 onResume, 4 pause (the game suspended while its screen shows), 5 continue (input_android.h). */
     static native void lifecycle(int event);
 

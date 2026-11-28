@@ -84,6 +84,22 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private AudioManager audio;
     private AudioFocusRequest focus;
     private final AudioFocus focusState = new AudioFocus();
+
+
+    /** The active output is the built-in speakers and nothing else: the host then swaps L/R in reverse-landscape (#270). */
+    private void updateAudioRoute() {
+        boolean external = false, speaker = false;
+        if (audio != null) for (AudioDeviceInfo d : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            int t = d.getType();
+            if (t == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) speaker = true;
+            else if (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                     t == AudioDeviceInfo.TYPE_USB_HEADSET || t == AudioDeviceInfo.TYPE_USB_DEVICE ||
+                     t == AudioDeviceInfo.TYPE_WIRED_HEADSET || t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                     t == AudioDeviceInfo.TYPE_HEARING_AID) external = true;
+        }
+        Native.setAudioBuiltinSpeaker(speaker && !external);
+    }
+
     private boolean requestFocus() { boolean g = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED; focusState.requested(g); return g; }
     private volatile AudioDeviceCallback route;
     private boolean routeReady;
@@ -1470,15 +1486,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         else Native.note("audio focus not granted at start");
         // The callback first reports the devices already there: only later changes reopen the streams
         route = new AudioDeviceCallback() {
-            @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d) { if (routeReady) Native.audioRouteChanged(); }
-            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] d) { if (routeReady) Native.audioRouteChanged(); }
+            @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d) { if (routeReady) { Native.audioRouteChanged(); updateAudioRoute(); } }   // #270
+            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] d) { if (routeReady) { Native.audioRouteChanged(); updateAudioRoute(); } }   // #270
         };
         // Off the UI thread: the call lists the audio ports in system_server and can take seconds (issue 251: ANR in AudioSystem.listAudioPatches)
         final AudioDeviceCallback cb = route;
         Thread rt = new Thread(() -> {
             audio.registerAudioDeviceCallback(cb, ui);
             if (route != cb) audio.unregisterAudioDeviceCallback(cb);   // the screen went meanwhile
-            else ui.post(() -> routeReady = true);
+            else ui.post(() -> { routeReady = true; updateAudioRoute(); });   // #270: the built-in speakers, once the callback is live
         }, "audio-route");
         rt.start();
     }
