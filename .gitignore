@@ -21,3 +21,4 @@ ONDEVICE*.md
 STUTTER-TEST*.md
 *.internal.md
 .stereo270-backup-*
+apply_stereo270.sh
