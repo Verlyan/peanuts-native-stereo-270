@@ -18,10 +18,10 @@ typedef struct aa_out *au_t; typedef int32_t au_status_t;   // an AAudio stream 
 // AudioDeviceCallback. Both setters recompute g_swap; the AAudio callback reads it with one relaxed load, no lock and no Android call on the RT thread.
 static _Atomic int  g_rotation;          // Surface.ROTATION_0/90/180/270 as 0/1/2/3
 static _Atomic bool g_builtin_speaker;
+static _Atomic bool g_swap_override;
 static _Atomic bool g_swap;
 static void audio_swap_update(void) {
-    bool s = atomic_load_explicit(&g_rotation, memory_order_relaxed) == 3 &&   // Surface.ROTATION_270
-             atomic_load_explicit(&g_builtin_speaker, memory_order_relaxed);
+    bool s = atomic_load_explicit(&g_swap_override, memory_order_relaxed) || (atomic_load_explicit(&g_rotation, memory_order_relaxed) == 3 && atomic_load_explicit(&g_builtin_speaker, memory_order_relaxed));
     atomic_store_explicit(&g_swap, s, memory_order_relaxed);
 }
 void nxhost_audio_set_rotation(int rotation) {
@@ -30,6 +30,10 @@ void nxhost_audio_set_rotation(int rotation) {
 }
 void nxhost_audio_set_builtin_speaker(bool on) {
     atomic_store_explicit(&g_builtin_speaker, on, memory_order_relaxed);
+    audio_swap_update();
+}
+void nxhost_audio_set_swap_override(bool on) {
+    atomic_store_explicit(&g_swap_override, on, memory_order_relaxed);
     audio_swap_update();
 }
 

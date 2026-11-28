@@ -1140,6 +1140,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // Rumble (Game settings, Settings) once the host has its environment and the log (Native.start): its DM_RUMBLE / DM_RUMBLE_GAIN are read then, and the
             // setup lines reach the game's log. Pads registered before get their vibrator now
             if (Prefs.rumble(this, id)) { rumble = new Rumble(this); if (!rumble.start()) rumble = null; else for (int p : pads) rumble.route(p); }
+            Native.setAudioSwapOverride(Prefs.swapStereo(this, id));
             // Whether this game picks its own frame rate (the host's cap status: no rate it can hold), remembered for its Game settings, which then offer no cap.
             // Read once the game has run a while (the host finds the game's limiter after it starts); the in-game panel updates it too
             ui.postDelayed(this::noteOwnRate, 30000);
@@ -1239,6 +1240,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         if (rumble != null) { rumble.mute(!on); Native.note("rumble: " + (on ? "on" : "off") + " (the in-game panel)"); }
     }
+    void swapStereo(boolean on) { Prefs.swapStereo(this, titleId(), on); if (started) { Native.setAudioSwapOverride(on); Native.note("audio swap override: " + (on ? "on" : "auto") + " (the in-game panel)"); } }
 
     /** The in-game panel's Player 1 choice: the gamepads connected, the one on player 1 (null: none) */
     java.util.List<PadOrder.Pad> gamepads() { return order != null ? order.known() : java.util.Collections.emptyList(); }
