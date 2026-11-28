@@ -39,26 +39,34 @@ jobs:
           echo "sdk.dir=$ANDROID_HOME" > android/app/local.properties
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> $GITHUB_ENV
 
+      - name: Restore persistent debug keystore
+        run: |
+          mkdir -p ~/.android
+          if [ -z "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" ]; then
+            echo "ERROR: DEBUG_KEYSTORE_BASE64 secret is missing or empty!"
+            exit 1
+          fi
+          echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | tr -d '\n\r ' | base64 -d > ~/.android/debug.keystore
+          keytool -list -keystore ~/.android/debug.keystore -storepass android
+
       - name: Build Peanuts on-device packer stage
         run: |
           chmod +x android/ondevice/build.sh peanuts/scripts/ondevice-stage.sh dm/peanuts/pack_worker/build.sh
           ./peanuts/scripts/ondevice-stage.sh /tmp/nxwork
 
-      - name: Restore persistent debug keystore
-        run: |
-          mkdir -p ~/.android
-          echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > ~/.android/debug.keystore
-
-
       - name: Build Peanuts Dev APK
         working-directory: android/app
         run: |
           chmod +x gradlew
-          ./gradlew -PnxPackStage=/tmp/nxwork/stage -PnxApp=peanuts -PnxAppId=peanutsdev apk
+          ./gradlew \
+            -PnxPackStage=/tmp/nxwork/stage \
+            -PnxApp=peanuts \
+            -PnxAppId=peanutsdev \
+            -PnxVersionCode=${{ github.run_number }} \
+            apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: peanuts-native-dev-apk
+          name: peanuts-native-dev-apk-${{ github.run_number }}
           path: android/app/out/*.apk
-
