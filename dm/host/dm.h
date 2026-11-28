@@ -31,6 +31,7 @@ static inline int dm_host_thread_join(pthread_t thread, void **result) {
 #define LOG(...) do { flockfile(stderr); fprintf(stderr, "[dm] " __VA_ARGS__); fputc('\n', stderr); funlockfile(stderr); } while (0)
 #define die(...) do { LOG("FATAL " __VA_ARGS__); abort(); } while (0)
 #include "plat/plat.h"   // the services whose system interface differs between Apple and Android (time, thread slots, thread suspension, memory copies, ...)
+#include <stdbool.h>
 
 typedef struct { uint32_t st_name; uint8_t st_info, st_other; uint16_t st_shndx; uint64_t st_value, st_size; } Elf64_Sym;
 typedef struct { int64_t d_tag; union { uint64_t d_val, d_ptr; } d_un; } Elf64_Dyn;
