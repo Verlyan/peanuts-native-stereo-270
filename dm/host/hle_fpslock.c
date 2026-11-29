@@ -770,6 +770,8 @@ static void steps_tick(const lock_t *L, int r, int target, const char *src) {
 }
 
 void dm_fps_lock_tick(void) {
+    { extern _Atomic uint64_t dm_present_ns;   // PEANUTS: DM_HITCH_DUMP on Android; only nvn_mtl.m (Apple) sets it
+      atomic_store_explicit(&dm_present_ns, now_ns(), memory_order_relaxed); }
     fps_limit_wait();
     atomic_fetch_add_explicit(&g_presents, 1, memory_order_relaxed);   // sead_rate's frame count
     if (fpslocker_tick()) return;   // PEANUTS: one engine-FPS method at a time
