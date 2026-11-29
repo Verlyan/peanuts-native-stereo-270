@@ -21,8 +21,7 @@ static _Atomic bool g_builtin_speaker;
 static _Atomic bool g_swap_override;
 static _Atomic bool g_swap;
 static void audio_swap_update(void) {
-    bool s = atomic_load_explicit(&g_swap_override, memory_order_relaxed) || ((atomic_load_explicit(&g_rotation, memory_order_relaxed) == 3 || atomic_load_explicit(&g_rotation, memory_order_relaxed) == 2) && atomic_load_explicit(&g_builtin_speaker, memory_order_relaxed));
-    atomic_store_explicit(&g_swap, s, memory_order_relaxed);
+    int rot = atomic_load_explicit(&g_rotation, memory_order_relaxed); bool spk = atomic_load_explicit(&g_builtin_speaker, memory_order_relaxed); bool ovr = atomic_load_explicit(&g_swap_override, memory_order_relaxed); bool s = ovr || ((rot == 3 || rot == 2) && spk); bool prev = atomic_exchange_explicit(&g_swap, s, memory_order_relaxed); if (s != prev) LOG("audio: stereo swap %s (rot=%d builtin=%d override=%d)", s ? "ON" : "OFF", rot, spk, ovr);
 }
 void nxhost_audio_set_rotation(int rotation) {
     atomic_store_explicit(&g_rotation, rotation, memory_order_relaxed);
