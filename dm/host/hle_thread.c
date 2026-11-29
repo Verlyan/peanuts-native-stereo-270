@@ -599,7 +599,7 @@ static void ctx_fill(const thr_t *t, hz_ctx_t *o) {   // holding G, t is stopped
 _Atomic uint64_t dm_present_ns;   // nvn_mtl.m present_enqueue (every graphics API): when the last present was made (host monotonic ns)
 typedef struct {   // what one dump line needs, copied under G so that a thread that exits meanwhile is not read
     uint32_t handle, svc; int prio, core, rs, sleeping, host_work, wkind;
-    uint64_t mask, waddr, wkey, lr;
+    uint64_t mask, waddr, wkey, lr, w_t0; int64_t w_ns;
     char name[48];
     int have, npc, guest;   // have: the registers were read; guest: pc is in a guest module
     uint64_t x[10], pc[24];   // x0-x2, x19-x25; the pc, the lr and the frame-pointer chain
@@ -608,7 +608,7 @@ typedef struct {   // what one dump line needs, copied under G so that a thread 
 // run: no malloc, no stdio, no dladdr (the suspended thread may hold their locks). The symbols are looked up after every thread runs again
 static void hitch_grab(thr_t *t, hitch_t *h) {
     memset(h, 0, sizeof *h);
-    h->handle = t->handle; h->svc = t->last_svc; h->prio = t->prio; h->core = t->core; h->mask = t->mask; h->wkind = t->wkind & 7; h->waddr = t->waddr; h->wkey = t->wkey;
+    h->handle = t->handle; h->svc = t->last_svc; h->prio = t->prio; h->core = t->core; h->mask = t->mask; h->wkind = t->wkind & 7; h->waddr = t->waddr; h->wkey = t->wkey; h->w_t0 = t->w_t0; h->w_ns = t->w_ns;
     h->lr = t->last_lr; h->sleeping = t->sleeping; h->host_work = t->host_work && *t->host_work; h->rs = -1;
     char nb[48]; snprintf(h->name, sizeof h->name, "%s", thr_name(t, nb, sizeof nb));
     if (!t->mport) return;
@@ -643,9 +643,14 @@ static void hitch_log(const hitch_t *h) {
         }
     }
     module_t *m = module_of((void *)h->lr);
-    LOG("  %#x '%s' prio %d core %d mask %#llx %s %#llx/%#llx%s%s state %d svc %#x lr=%s+%#llx at:%s", h->handle, h->name, h->prio, h->core, (unsigned long long)h->mask,
+    char wt[80]; wt[0] = 0;
+    if (h->wkind || h->sleeping) {
+        char to[24]; if (h->w_ns < 0) snprintf(to, sizeof to, "infinite"); else snprintf(to, sizeof to, "%lld ms", (long long)(h->w_ns / 1000000));
+        snprintf(wt, sizeof wt, " | waited %.0f ms, timeout %s", h->w_t0 ? (now_ns() - h->w_t0) / 1e6 : 0.0, to);
+    }
+    LOG("  %#x '%s' prio %d core %d mask %#llx %s %#llx/%#llx%s%s state %d svc %#x lr=%s+%#llx at:%s%s", h->handle, h->name, h->prio, h->core, (unsigned long long)h->mask,
         kinds[h->wkind], (unsigned long long)h->waddr, (unsigned long long)h->wkey, h->sleeping ? " sleeping" : "", h->host_work ? " host-work" : "", h->rs, h->svc, m ? m->name : "?",
-        (unsigned long long)(m ? h->lr - (uint64_t)m->base : h->lr), w);
+        (unsigned long long)(m ? h->lr - (uint64_t)m->base : h->lr), w, wt);
 }
 static void *hitch_main(void *arg) {
     plat_thread_set_name("dm hitch dump");
