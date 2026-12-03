@@ -1780,7 +1780,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         pausedView.setVisibility(View.GONE);
         Native.lifecycle(5);
         if (resumedNow) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }
-        if (!paused) dev.peanuts.DiscordPresence.start(this, getIntent().getStringExtra("name"));
+        if (!paused) dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"));
     }
 
     /**
