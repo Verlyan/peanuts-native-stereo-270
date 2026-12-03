@@ -12,7 +12,7 @@ public final class DiscordPresence {
     private static final String TAG = "peanuts.rpc";
     private static final String HOST = "gateway.discord.gg";
     private static final String PATH = "/?v=10&encoding=json";
-    private static final String APP = "1340000000000000000";
+    private static final String APP = "1576129113539944499";
     private static volatile Thread runner;
     private static volatile boolean active;
     private static volatile Socket sockRef;
@@ -103,7 +103,7 @@ public final class DiscordPresence {
                 hb.setDaemon(true); hb.start();
                 JSONObject pr = new JSONObject().put("os", "Android")
                     .put("browser", "Peanuts Native").put("device", "Peanuts Native");
-                JSONObject act = new JSONObject().put("name", game).put("type", 0)
+                JSONObject act = new JSONObject().put("name", game).put("type", 0).put("application_id", APP)
                     .put("details", "Peanuts Native")
                     .put("timestamps", new JSONObject().put("start", t0));
                 if (asset != null)
