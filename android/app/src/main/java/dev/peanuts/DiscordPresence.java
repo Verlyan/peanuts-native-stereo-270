@@ -113,8 +113,7 @@ public final class DiscordPresence {
         JSONObject act = new JSONObject().put("name", game).put("type", 0)
             .put("application_id", APP).put("details", "via Peanuts Native").put("state", "Android")
             .put("timestamps", new JSONObject().put("start", t0));
-        if (asset != null)
-            act.put("assets", new JSONObject().put("large_image", asset).put("large_text", game));
+        act.put("assets", new JSONObject().put("large_image", asset != null ? asset : "peanuts").put("large_text", game));
         return new JSONObject().put("since", t0).put("activities", new JSONArray().put(act))
             .put("status", "online").put("afk", false);
     }
