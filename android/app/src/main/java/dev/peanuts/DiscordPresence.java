@@ -55,6 +55,7 @@ public final class DiscordPresence {
             String api = "https://nintendo-europe.com" + q
                 + "&fq=type:GAME%20AND%20system_type:nintendoswitch*&rows=1&wt=json";
             HttpsURLConnection c = (HttpsURLConnection) new URL(api).openConnection();
+            c.setRequestProperty("User-Agent", "Mozilla/5.0");
             c.setConnectTimeout(5000);
             c.setReadTimeout(5000);
             if (c.getResponseCode() != 200) return null;
@@ -101,7 +102,7 @@ public final class DiscordPresence {
             JSONArray arr = new JSONArray(b.toString("UTF-8"));
             if (arr.length() == 0) return null;
             String ext = arr.getJSONObject(0).optString("external_asset_path", "");
-            return ext.isEmpty() ? null : "mp:" + ext;
+            return ext.isEmpty() ? null : (ext.startsWith("mp:") ? ext : "mp:" + ext);
         } catch (Exception e) {
             Log.w(TAG, "fetchAsset failed: " + e.getMessage());
             return null;
