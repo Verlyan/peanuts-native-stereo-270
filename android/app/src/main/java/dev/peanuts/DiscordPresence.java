@@ -120,7 +120,6 @@ public final class DiscordPresence {
     }
 
     private static void loop(String tok, String tid, String game, long t0) {
-        String asset = fetchAsset(tok, game);
         while (active) {
             Socket s = null; Thread hb = null;
             try {
@@ -130,7 +129,7 @@ public final class DiscordPresence {
                 hs(in, out);
                 final OutputStream ws = out; final int[] seq = {-1}; final Object lk = new Object();
                 String raw = read(in);
-                if (raw == null) throw new EOFException();
+                if (raw == null) throw new EOFException("EOF waiting for HELLO");
                 long iv = new JSONObject(raw).getJSONObject("d").getLong("heartbeat_interval");
                 hb = new Thread(() -> {
                     try {
@@ -144,20 +143,18 @@ public final class DiscordPresence {
                     } catch (Exception e) {}
                 }, "discord-hb");
                 hb.setDaemon(true); hb.start();
-                JSONObject pr = new JSONObject().put("os", "Android")
-                    .put("browser", "Peanuts Native").put("device", "Peanuts Native");
-                JSONObject act = new JSONObject().put("name", game).put("type", 0).put("application_id", APP)
-                    .put("details", "Peanuts Native")
-                    .put("timestamps", new JSONObject().put("start", t0));
-                if (asset != null)
-                    act.put("assets", new JSONObject().put("large_image", asset).put("large_text", game));
-                JSONObject ps = new JSONObject().put("since", t0)
-                    .put("activities", new JSONArray().put(act))
-                    .put("status", "online").put("afk", false);
+
+                JSONObject pr = new JSONObject()
+                    .put("os", "Android")
+                    .put("browser", "Discord Android")
+                    .put("device", "Peanuts Native");
                 JSONObject id = new JSONObject().put("op", 2).put("d", new JSONObject()
-                    .put("token", tok).put("intents", 0).put("properties", pr).put("presence", ps));
+                    .put("token", tok)
+                    .put("capabilities", 16381)
+                    .put("properties", pr)
+                    .put("presence", buildPresence(game, t0, null)));
                 synchronized (lk) { send(ws, id.toString()); }
-                Log.i(TAG, "RPC active: " + game);
+
                 while (active) {
                     String msg = read(in);
                     if (msg == null) break;
@@ -166,17 +163,26 @@ public final class DiscordPresence {
                     int op = p.optInt("op", -1);
                     String ev = p.optString("t", "");
                     if (op == 0 && "READY".equals(ev)) {
-                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(game, t0, asset));
+                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(game, t0, null));
                         synchronized (lk) { send(ws, pu.toString()); }
-                        Log.i(TAG, "READY -> sent PRESENCE_UPDATE: Playing " + game);
+                        new Thread(() -> {
+                            String asset = fetchAsset(tok, game);
+                            if (asset != null && active) {
+                                try {
+                                    JSONObject pu2 = new JSONObject().put("op", 3).put("d", buildPresence(game, t0, asset));
+                                    synchronized (lk) { send(ws, pu2.toString()); }
+                                } catch (Exception ignored) {}
+                            }
+                        }, "discord-cover").start();
                     } else if (op == 1) {
                         JSONObject pg = new JSONObject().put("op", 1)
                             .put("d", seq[0] >= 0 ? seq[0] : JSONObject.NULL);
                         synchronized (lk) { send(ws, pg.toString()); }
                     } else if (op == 7 || op == 9) break;
                 }
-            } catch (Exception e) { if (active) Log.w(TAG, "RPC: " + e); }
-            finally {
+            } catch (Exception e) {
+                if (active) Log.w(TAG, "RPC error: " + e.getMessage());
+            } finally {
                 if (hb != null) hb.interrupt();
                 if (s != null) { try { s.close(); } catch (Exception e) {} }
                 if (sockRef == s) sockRef = null;
