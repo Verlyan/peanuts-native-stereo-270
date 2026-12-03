@@ -1855,7 +1855,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         rotationWatch.resume();   // PEANUTS: told again, then every turn while resumed (#811: a half turn between the landscape sides changes no configuration)
         if (routeReady) updateAudioRoute();
         if (!paused) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }   // paused: the sensors stay off
-        if (!paused) dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name")); (they would wake the host at their rate for a frozen game); unpause starts them
+        if (!paused) dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name")); // (they would wake the host at their rate for a frozen game); unpause starts them
     }
     private boolean resumedNow;
     @Override protected void onPause() {
