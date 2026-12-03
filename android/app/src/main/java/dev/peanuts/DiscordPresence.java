@@ -140,16 +140,13 @@ public final class DiscordPresence {
     private static void hs(InputStream in, OutputStream out) throws IOException {
         byte[] n = new byte[16]; new SecureRandom().nextBytes(n);
         String k = Base64.encodeToString(n, Base64.NO_WRAP);
-        String r = "GET " + PATH + " HTTP/1.1
-Host: " + HOST
-            + "
-Upgrade: websocket
-Connection: Upgrade
-"
-            + "Sec-WebSocket-Key: " + k + "
-Sec-WebSocket-Version: 13
-
-";
+        String eol = "\r\n";
+        String r = "GET " + PATH + " HTTP/1.1" + eol
+            + "Host: " + HOST + eol
+            + "Upgrade: websocket" + eol
+            + "Connection: Upgrade" + eol
+            + "Sec-WebSocket-Key: " + k + eol
+            + "Sec-WebSocket-Version: 13" + eol + eol;
         out.write(r.getBytes(StandardCharsets.UTF_8)); out.flush();
         ByteArrayOutputStream h = new ByteArrayOutputStream();
         int a = 0, b = 0, c = 0, x;
