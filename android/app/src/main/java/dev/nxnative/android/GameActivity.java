@@ -1780,6 +1780,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         pausedView.setVisibility(View.GONE);
         Native.lifecycle(5);
         if (resumedNow) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }
+        if (!paused) dev.peanuts.DiscordPresence.start(this, getIntent().getStringExtra("name"));
     }
 
     /**
@@ -1860,7 +1861,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         runningDisplayMode.clear(this);   // PEANUTS: a background activity keeps no display request
         resumedNow = false;
         rotationWatch.pause();   // PEANUTS: #811
-        if (started) { Native.motionStop(); if (padMotion != null) padMotion.pause(); Native.lifecycle(0); }
+        if (started) { dev.peanuts.DiscordPresence.stop(); Native.motionStop(); if (padMotion != null) padMotion.pause(); Native.lifecycle(0); }
         super.onPause();
     }
     @Override protected void onStop() {

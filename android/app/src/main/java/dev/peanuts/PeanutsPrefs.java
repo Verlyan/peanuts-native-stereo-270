@@ -475,6 +475,19 @@ public final class PeanutsPrefs {
     // (Removed: a dead, unread duplicate of the "second screen physical/off" pref - dev.peanuts.settings.CompanionSection.secondScreen() is the one
     // Companion.java actually reads, in its own SharedPreferences file ("peanuts", MODE_MULTI_PROCESS).)
 
+    public static boolean discordRpc(Context c) {
+        return of(c).getBoolean("discord_rpc", false);
+    }
+    public static void discordRpc(Context c, boolean b) {
+        of(c).edit().putBoolean("discord_rpc", b).apply();
+    }
+    public static String discordToken(Context c) {
+        return of(c).getString("discord_token", "");
+    }
+    public static void discordToken(Context c, String t) {
+        put(c, "discord_token", t);
+    }
+
     private static void put(Context c, String k, String v) {
         SharedPreferences.Editor e = of(c).edit();
         if (v == null || v.isEmpty()) e.remove(k); else e.putString(k, v);

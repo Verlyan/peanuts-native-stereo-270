@@ -227,6 +227,47 @@ public final class LibrarySettings {
                 });
         mixAudioRow.view.setOnClickListener(v -> mixAudioRow.toggle.toggle());
         card.addView(mixAudioRow.view);
+        PUi.Setting dr = new PUi.Setting(
+                a, "", "Discord Rich Presence", null)
+                .toggle(a, PeanutsPrefs.discordRpc(a),
+                (b, on) -> {
+                    Feel.toggled(b, on);
+                    PeanutsPrefs.discordRpc(a, on);
+                });
+        dr.view.setOnClickListener(
+                v -> dr.toggle.toggle());
+        card.addView(dr.view);
+        PUi.Setting dt = new PUi.Setting(
+                a, "", "Discord token", null)
+                .value(PeanutsPrefs.discordToken(a)
+                    .isEmpty() ? "Not set" : "Set")
+                .chevron(a);
+        dt.view.setOnClickListener(
+                Haptics.on(Haptics.Word.TICK, v -> {
+            android.widget.EditText et =
+                new android.widget.EditText(a);
+            et.setHint("Paste Discord token");
+            et.setInputType(
+                android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType
+                    .TYPE_TEXT_VARIATION_PASSWORD);
+            et.setText(PeanutsPrefs.discordToken(a));
+            PUi.sheet(a, "Discord token", et)
+                .setPositiveButton("Save", (d, w) -> {
+                    String t =
+                        et.getText().toString().trim();
+                    PeanutsPrefs.discordToken(a, t);
+                    dt.value(t.isEmpty()
+                        ? "Not set" : "Set");
+                })
+                .setNeutralButton("Clear", (d, w) -> {
+                    PeanutsPrefs.discordToken(a, "");
+                    dt.value("Not set");
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+        }));
+        card.addView(dt.view);
         // Developer view (dev.peanuts.smooth.DevView; under Developer › Testing): the testers' toasts and the in-game menu's tool words, or neither
         devRow = new PUi.Setting(a, "", "Developer view", null)
                 .toggle(a, dev.peanuts.smooth.DevView.on(a), (b, on) -> { Feel.toggled(b, on); dev.peanuts.smooth.DevView.on(a, on); refreshRows(); });
