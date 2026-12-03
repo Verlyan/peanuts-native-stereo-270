@@ -84,6 +84,22 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     private AudioManager audio;
     private AudioFocusRequest focus;
     private final AudioFocus focusState = new AudioFocus();
+
+
+    /** The active output is the built-in speakers and nothing else: the host then swaps L/R in reverse-landscape (#270). */
+    private void updateAudioRoute() {
+        boolean external = false, speaker = false;
+        if (audio != null) for (AudioDeviceInfo d : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+            int t = d.getType();
+            if (t == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) speaker = true;
+            else if (t == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || t == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                     t == AudioDeviceInfo.TYPE_USB_HEADSET ||
+                     t == AudioDeviceInfo.TYPE_WIRED_HEADSET || t == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+                     t == AudioDeviceInfo.TYPE_HEARING_AID) external = true;
+        }
+        Native.setAudioBuiltinSpeaker(speaker && !external);
+    }
+
     private boolean requestFocus() { boolean g = audio.requestAudioFocus(focus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED; focusState.requested(g); return g; }
     private AudioManager.OnModeChangedListener audioMode;   // PEANUTS: Play with other apps' sound: no focus, a phone call interrupts the sound through the audio mode (AudioFocus.interrupts)
     private volatile AudioDeviceCallback route;
@@ -1161,6 +1177,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
             // Rumble (Game settings, Settings) once the host has its environment and the log (Native.start): its DM_RUMBLE / DM_RUMBLE_GAIN are read then, and the
             // setup lines reach the game's log. Pads registered before get their vibrator now
             if (Prefs.rumble(this, id)) { rumble = new Rumble(this); if (!rumble.start()) rumble = null; else for (int p : pads) rumble.route(p); }
+            Native.setAudioSwapOverride(Prefs.swapStereo(this, id));
             // Whether this game picks its own frame rate (the host's cap status: no rate it can hold), remembered for its Game settings, which then offer no cap.
             // Read once the game has run a while (the host finds the game's limiter after it starts); the in-game panel updates it too
             ui.postDelayed(this::noteOwnRate, 30000);
@@ -1261,6 +1278,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
         if (rumble != null) { rumble.mute(!on); Native.note("rumble: " + (on ? "on" : "off") + " (the in-game panel)"); }
     }
+    void swapStereo(boolean on) { Prefs.swapStereo(this, titleId(), on); if (started) { Native.setAudioSwapOverride(on); Native.note("audio swap override: " + (on ? "on" : "auto") + " (the in-game panel)"); } }
 
     /** The in-game panel's Player 1 choice: the gamepads connected, the one on player 1 (null: none) */
     java.util.List<PadOrder.Pad> gamepads() { return order != null ? order.known() : java.util.Collections.emptyList(); }
@@ -1559,6 +1577,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         for (int id : inputManager.getInputDeviceIds()) { InputDevice d = InputDevice.getDevice(id); if (gamepadLike(d)) now.add(pad(d)); }
         order.start(now);   // best first: an external controller is player 1 before a phone's own gamepad-like device (PadOrder)
         if (resumedNow) { Native.lifecycle(3); rotationWatch.resume(); } else rotationWatch.now();   // PEANUTS: resumed before the start, onResume did not follow the turns (#811) or set host g_resumed
+        if (routeReady) updateAudioRoute();
         if (resumedNow && !paused) { Native.motionStart(); padMotion.resume(); }   // the screen was resumed before the game started (onResume then did nothing): the sensors start here
         audio = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         // PEANUTS begin: Settings › App › Extras › Play with other apps' sound (PeanutsPrefs.mixAudio, off by default; #819). On: no audio focus, so the game plays
@@ -1581,15 +1600,15 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         // PEANUTS end
         // The callback first reports the devices already there: only later changes reopen the streams
         route = new AudioDeviceCallback() {
-            @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d) { if (routeReady) Native.audioRouteChanged(); }
-            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] d) { if (routeReady) Native.audioRouteChanged(); }
+            @Override public void onAudioDevicesAdded(AudioDeviceInfo[] d) { if (routeReady) { Native.audioRouteChanged(); updateAudioRoute(); } }   // #270
+            @Override public void onAudioDevicesRemoved(AudioDeviceInfo[] d) { if (routeReady) { Native.audioRouteChanged(); updateAudioRoute(); } }   // #270
         };
         // Off the UI thread: the call lists the audio ports in system_server and can take seconds (issue 251: ANR in AudioSystem.listAudioPatches)
         final AudioDeviceCallback cb = route;
         Thread rt = new Thread(() -> {
             audio.registerAudioDeviceCallback(cb, ui);
             if (route != cb) audio.unregisterAudioDeviceCallback(cb);   // the screen went meanwhile
-            else ui.post(() -> routeReady = true);
+            else ui.post(() -> { routeReady = true; updateAudioRoute(); });   // #270: the built-in speakers, once the callback is live
         }, "audio-route");
         rt.start();
     }
@@ -1833,6 +1852,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         if (!started) return;
         Native.lifecycle(3);
         rotationWatch.resume();   // PEANUTS: told again, then every turn while resumed (#811: a half turn between the landscape sides changes no configuration)
+        if (routeReady) updateAudioRoute();
         if (!paused) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }   // paused: the sensors stay off (they would wake the host at their rate for a frozen game); unpause starts them
     }
     private boolean resumedNow;

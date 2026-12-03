@@ -398,3 +398,13 @@ For a replaced DSP renderer the size query keeps the service's work-buffer contr
 - **Cause:** SDK 22 added `nn::audio::ListVirtualInputDevices` and related virtual device query hooks (`auddmg:u`), which were unhandled.
 - **Fix:** implement `ListVirtualInputDevices` (returning 0 devices) and `GetVirtualInputDeviceProperties` (`RES_FAIL`), along with input stream hooks in `dm/host/hle_audio.c`.
 - **Found on:** [The Legend of Zelda: Ocarina of Time](../../dm/games/0400486024DEC000/README.md).
+
+### Reverse-landscape L/R swap on the built-in speakers
+
+**Symptom.** On the phone's built-in speakers, in reverse-landscape (`Surface.ROTATION_270`, the USB-C edge on the left), left and right are inverted: a sound on the screen's left plays through the physical right speaker. `ROTATION_90`, portrait, and any wired / USB / Bluetooth route are correct.
+
+**Cause.** `ROTATION_270` is a half turn between the two landscape sides, and the built-in speakers' physical channels do not follow it; the game's PCM is L/R as the guest wrote it.
+
+**Fix.** `hle_audio.c` swaps the stereo pair in `pull_device_x`, after the six-channel downmix, when `g_swap` is set. `g_swap` is `rotation == ROTATION_270 && built_in_speaker`, recomputed in `nxhost_audio_set_rotation` (called from `motionRotation`) and `nxhost_audio_set_builtin_speaker` (called from `GameActivity`'s `AudioDeviceCallback`); the AAudio callback reads one relaxed atomic. Only the built-in speakers take the swap — a wired, USB or Bluetooth route keeps the game's channels.
+
+**Found on** the Samsung Galaxy Z Fold 5 with a GameSir X5 Lite (USB-C on the left), no external audio route.

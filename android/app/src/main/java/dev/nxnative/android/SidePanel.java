@@ -535,6 +535,11 @@ final class SidePanel extends FrameLayout {
         rum.setChecked(Prefs.rumble(act, game()));
         rum.setOnCheckedChangeListener((b, on) -> { if (act instanceof GameActivity) ((GameActivity) act).rumble(on); else Prefs.rumble(act, game(), on); });
         box.addView(rum);
+        android.widget.CheckBox swp = new android.widget.CheckBox(act);
+        swp.setText("Swap stereo channels (manual override)");
+        swp.setChecked(Prefs.swapStereo(act, game()));
+        swp.setOnCheckedChangeListener((b, on) -> { if (act instanceof GameActivity) ((GameActivity) act).swapStereo(on); else Prefs.swapStereo(act, game(), on); });
+        box.addView(swp);
 
         TextView motionHead = head("Motion sensitivity");   // the phone's gyro scale (Prefs.MOTION_PCT), applied at each step and kept for the game (the same setting as Game settings › Controls)
         box.addView(StepSlider.view(act, "Motion sensitivity", Prefs.MOTION_NAMES, Prefs.motionSens(act, game()), "Slower", "Faster", motionHead::setText,

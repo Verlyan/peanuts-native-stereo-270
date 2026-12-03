@@ -52,6 +52,10 @@ final class Prefs {
     static void rumbleDefault(Context c, boolean on) { of(c).edit().putBoolean("rumble", on).commit(); }
     static boolean rumble(Context c, String titleId) { return of(c).getBoolean(gameKey("rumble", titleId), rumble(c)); }
     static void rumble(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("rumble", titleId), on).commit(); }
+    static boolean swapStereo(Context c) { return of(c).getBoolean("swap_stereo", false); }
+    static void swapStereoDefault(Context c, boolean on) { of(c).edit().putBoolean("swap_stereo", on).commit(); }
+    static boolean swapStereo(Context c, String titleId) { return of(c).getBoolean(gameKey("swap_stereo", titleId), swapStereo(c)); }
+    static void swapStereo(Context c, String titleId, boolean on) { of(c).edit().putBoolean(gameKey("swap_stereo", titleId), on).commit(); }
     /** Use fast cores (Native.pinThreads): the main screen's default (off: not measured yet, and it may work against the ADPF hint session of vka_perf.c), then each game's own */
     static boolean pinThreads(Context c) { return of(c).getBoolean("pin_threads", false); }
     static void pinThreadsDefault(Context c, boolean on) { of(c).edit().putBoolean("pin_threads", on).commit(); }

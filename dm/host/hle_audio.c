@@ -13,6 +13,33 @@ typedef struct aa_out *au_t; typedef int32_t au_status_t;   // an AAudio stream 
 #endif
 #include <stdatomic.h>
 #include <unistd.h>
+// #270: with the built-in speakers the physical left/right is mirrored by Surface.ROTATION_270 (reverse-landscape), so the played L/R is swapped.
+// Two inputs, one derived flag: g_rotation is stored by the motionRotation JNI body, g_builtin_speaker by Native.setAudioBuiltinSpeaker from the
+// AudioDeviceCallback. Both setters recompute g_swap; the AAudio callback reads it with one relaxed load, no lock and no Android call on the RT thread.
+static _Atomic int  g_rotation;          // Surface.ROTATION_0/90/180/270 as 0/1/2/3
+static _Atomic bool g_builtin_speaker;
+static _Atomic bool g_swap_override;
+static _Atomic bool g_swap;
+static void audio_swap_update(void) {
+    int rot = atomic_load_explicit(&g_rotation, memory_order_relaxed);
+    bool spk = atomic_load_explicit(&g_builtin_speaker, memory_order_relaxed);
+    bool ovr = atomic_load_explicit(&g_swap_override, memory_order_relaxed);
+    bool s = ovr || ((rot == 3 || rot == 2) && spk);
+    bool prev = atomic_exchange_explicit(&g_swap, s, memory_order_relaxed);
+    if (s != prev) LOG("audio: stereo swap %s (rot=%d builtin=%d override=%d)", s ? "ON" : "OFF", rot, spk, ovr);
+}
+void nxhost_audio_set_rotation(int rotation) {
+    atomic_store_explicit(&g_rotation, rotation, memory_order_relaxed);
+    audio_swap_update();
+}
+__attribute__((visibility("default"))) void nxhost_audio_set_builtin_speaker(bool on) {
+    atomic_store_explicit(&g_builtin_speaker, on, memory_order_relaxed);
+    audio_swap_update();
+}
+__attribute__((visibility("default"))) void nxhost_audio_set_swap_override(bool on) {
+    atomic_store_explicit(&g_swap_override, on, memory_order_relaxed);
+    audio_swap_update();
+}
 
 enum { FMT_PCM16 = 2, STATE_STARTED = 0, STATE_STOPPED = 1, RATE = 48000 };
 enum { BK_NONE, BK_AU, BK_NULL };   // what is consuming an output's queue right now (aout.backend)
@@ -54,7 +81,8 @@ typedef struct {
 static aout *g_aos[AOMAX];
 static pthread_mutex_t g_aos_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_suspended;
-static aout *ao(const void *g) { aout *a = objmap_get(g); if (!a) die("AudioOut %p was not created by the host", g); return a; }
+static aout *ao(const void *g) { aout *a = objmap_get(g);
+    if (!a) die("AudioOut %p was not created by the host", g); return a; }
 // the call site as "module+offset"; "host" when the host itself calls (in-process audio renderer)
 static const char *site(void *lr, char *buf, size_t n) {
     module_t *m = lr ? module_of(lr) : NULL;
@@ -104,7 +132,8 @@ static uint64_t pull_x(aout *a, uint8_t *dst, uint64_t n, int pad) {   // PEANUT
             if (qh == qt && atomic_load_explicit(&a->state, memory_order_acquire) == STATE_STARTED) { atomic_fetch_add(&a->under_n, 1); atomic_fetch_add(&a->under_b, n); }
             memset(dst, 0, n); break; }
         gbuf *b = a->q[qh & (QMAX - 1)];
-        uint64_t k = b->size - a->pos; if (k > n) k = n;
+        uint64_t k = b->size - a->pos;
+    if (k > n) k = n;
         memcpy(dst, (uint8_t *)b->ptr + a->pos, k);
         dst += k; n -= k; a->pos += k;
         if (a->pos >= b->size) {
@@ -137,7 +166,14 @@ static uint64_t pull_x(aout *a, uint8_t *dst, uint64_t n, int pad) {   // PEANUT
 static void pull(aout *a, uint8_t *dst, uint64_t n) { pull_x(a, dst, n, 1); }   // PEANUTS
 static int device_channels(const aout *a) { return a->ch == 6 ? 2 : a->ch; }
 static uint64_t pull_device_x(aout *a, uint8_t *dst, uint64_t bytes, int pad) {   // PEANUTS: pad as pull_x; returns the device bytes made (whole frames)
-    if (a->ch != 6) return pull_x(a, dst, bytes, pad);
+    if (a->ch != 6) {
+        uint64_t n = pull_x(a, dst, bytes, pad);
+        if (atomic_load_explicit(&g_swap, memory_order_relaxed)) {   // #270: the built-in speakers, reverse-landscape
+            int16_t *s = (int16_t *)dst;
+            for (uint64_t i = 0; i + 1 < n / 2; i += 2) { int16_t t = s[i]; s[i] = s[i + 1]; s[i + 1] = t; }
+        }
+        return n;
+    }
     enum { BLOCK = 128, CF = 32768, CC = 23167, CL = 8224, CB = 23167 };
     int16_t scratch[BLOCK * 6], *out = (int16_t *)dst;
     uint64_t frames = bytes / (2 * sizeof *out), done = 0;
@@ -150,6 +186,7 @@ static uint64_t pull_device_x(aout *a, uint8_t *dst, uint64_t bytes, int pad) { 
             int64_t c = (int64_t)p[2] * CC + (int64_t)p[3] * CL;
             int64_t l = ((int64_t)p[0] * CF + c + (int64_t)p[4] * CB) >> 15;
             int64_t r = ((int64_t)p[1] * CF + c + (int64_t)p[5] * CB) >> 15;
+            if (atomic_load_explicit(&g_swap, memory_order_relaxed)) { int64_t t = l; l = r; r = t; }   // #270: after the downmix, what the user hears
             *out++ = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
             *out++ = (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
         }
@@ -171,7 +208,8 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
         // At each 2000-callback checkpoint publish a snapshot for the watchdog: LOG takes a stdio lock and must never run here or in the release-event notifier.
         // A busy logger leaves its mailbox full; keep accumulating then, rather than waiting, overwriting its snapshot or losing counts.
         uint32_t qd = atomic_load(&a->q_tail) - atomic_load(&a->q_head);
-        if (!a->st_calls || frames < a->st_fmin) a->st_fmin = frames; if (frames > a->st_fmax) a->st_fmax = frames; a->st_qsum += qd;
+        if (!a->st_calls || frames < a->st_fmin) a->st_fmin = frames;
+    if (frames > a->st_fmax) a->st_fmax = frames; a->st_qsum += qd;
         a->st_count++;
         if (++a->st_calls % 2000 == 0 && !atomic_load_explicit(&a->st_pending, memory_order_acquire)) {
             uint64_t un = atomic_load(&a->under_n), ubb = atomic_load(&a->under_b);
@@ -180,7 +218,8 @@ static OSStatus au_render(void *ctx, AudioUnitRenderActionFlags *f, const AudioT
             a->st_fmin = ~0u; a->st_fmax = 0; a->st_qsum = a->st_count = 0; a->st_u0 = un; a->st_ub0 = ubb;
         } }
     pull_device(a, bl->mBuffers[0].mData, bl->mBuffers[0].mDataByteSize);
-    { static int mute = -1; if (mute < 0) { const char *e = getenv("DM_AUDIO_MUTE"); mute = e && atoi(e); }   // diagnostic: the whole real-output path (AudioUnit callback pacing, background take-over) but with the output silenced (lifecycle tests on the Mac without noise)
+    { static int mute = -1;
+    if (mute < 0) { const char *e = getenv("DM_AUDIO_MUTE"); mute = e && atoi(e); }   // diagnostic: the whole real-output path (AudioUnit callback pacing, background take-over) but with the output silenced (lifecycle tests on the Mac without noise)
       if (mute) memset(bl->mBuffers[0].mData, 0, bl->mBuffers[0].mDataByteSize); }
     return noErr;
 }
@@ -232,7 +271,8 @@ static OSStatus au_create(aout *a) {
 #endif
                                    .componentManufacturer = kAudioUnitManufacturer_Apple};
     AudioComponent c = AudioComponentFindNext(NULL, &d);
-    a->au = NULL; if (!c || AudioComponentInstanceNew(c, &a->au)) { a->au = NULL; return -1; }
+    a->au = NULL;
+    if (!c || AudioComponentInstanceNew(c, &a->au)) { a->au = NULL; return -1; }
     unsigned ch = (unsigned)device_channels(a);
     AudioStreamBasicDescription f = {.mSampleRate = RATE, .mFormatID = kAudioFormatLinearPCM,
                                      .mFormatFlags = kLinearPCMFormatFlagIsSignedInteger | kLinearPCMFormatFlagIsPacked,
@@ -275,7 +315,8 @@ static void *aa_feeder(void *p) {
     while (atomic_load_explicit(&o->frun, memory_order_acquire)) {
         uint32_t rt = atomic_load_explicit(&o->rt, memory_order_relaxed), rh = atomic_load_explicit(&o->rh, memory_order_acquire), fill = rt - rh;
         if (fill < o->target) {
-            uint32_t n = o->target - fill; if (n > FEED_CHUNK) n = FEED_CHUNK;
+            uint32_t n = o->target - fill;
+    if (n > FEED_CHUNK) n = FEED_CHUNK;
             n = (uint32_t)(pull_device_x(a, (uint8_t *)tmp, (uint64_t)n * 2 * o->ch, 0) / (2u * o->ch));   // what the game has queued, no silence
             if (!n) { usleep(1500); continue; }
             for (uint32_t i = 0; i < n; i++) memcpy(o->ring + (size_t)((rt + i) & (FEED_RING - 1)) * o->ch, tmp + (size_t)i * o->ch, 2u * o->ch);
@@ -315,7 +356,8 @@ static aaudio_data_callback_result_t aa_render(AAudioStream *s, void *ctx, void 
     atomic_fetch_add_explicit(&g_render_calls, 1, memory_order_relaxed); atomic_fetch_add_explicit(&a->cb_n, 1, memory_order_relaxed);
     {   // the watchdog's snapshot, as au_render keeps it
         uint32_t qd = atomic_load(&a->q_tail) - atomic_load(&a->q_head), fr = (uint32_t)frames;
-        if (!a->st_calls || fr < a->st_fmin) a->st_fmin = fr; if (fr > a->st_fmax) a->st_fmax = fr; a->st_qsum += qd;
+        if (!a->st_calls || fr < a->st_fmin) a->st_fmin = fr;
+    if (fr > a->st_fmax) a->st_fmax = fr; a->st_qsum += qd;
         a->st_count++;
         if (++a->st_calls % 2000 == 0 && !atomic_load_explicit(&a->st_pending, memory_order_acquire)) {
             uint64_t un = atomic_load(&a->under_n), ubb = atomic_load(&a->under_b);
@@ -335,7 +377,8 @@ static aaudio_data_callback_result_t aa_render(AAudioStream *s, void *ctx, void 
             d += (size_t)n * o->ch; left -= n;
         }
     }
-    { static int mute = -1; if (mute < 0) { const char *e = getenv("DM_AUDIO_MUTE"); mute = e && atoi(e); }
+    { static int mute = -1;
+    if (mute < 0) { const char *e = getenv("DM_AUDIO_MUTE"); mute = e && atoi(e); }
       if (mute) memset(data, 0, (size_t)frames * fb); }
     return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
@@ -370,12 +413,14 @@ static aaudio_result_t aa_try(struct aa_out *o, int rate) {
 static aaudio_result_t aa_open(struct aa_out *o) {
     aa_close(o); atomic_store(&o->lost, 0);
     aaudio_result_t r = aa_try(o, RATE);
-    if (r != AAUDIO_OK) { aaudio_result_t r0 = r; r = aa_try(o, 0); if (r == AAUDIO_OK) LOG("[RED] audio #%d: no 48 kHz stream (%s): resampling to the device's rate", o->a->id, AAudio_convertResultToText(r0)); }
+    if (r != AAUDIO_OK) { aaudio_result_t r0 = r; r = aa_try(o, 0);
+    if (r == AAUDIO_OK) LOG("[RED] audio #%d: no 48 kHz stream (%s): resampling to the device's rate", o->a->id, AAudio_convertResultToText(r0)); }
     if (r != AAUDIO_OK) { LOG("[RED] audio #%d: AAudio cannot open an output stream (%s)", o->a->id, AAudio_convertResultToText(r)); atomic_store(&o->lost, 1); return r; }
     o->rate = AAudioStream_getSampleRate(o->s);
     if (o->rate != RATE) {
         rs_init(&o->rs, RATE, o->rate, o->ch);
-        int32_t cap = AAudioStream_getBufferCapacityInFrames(o->s); if (cap < 256) cap = 256;
+        int32_t cap = AAudioStream_getBufferCapacityInFrames(o->s);
+    if (cap < 256) cap = 256;
         o->scratch_frames = (uint32_t)((int64_t)cap * RATE / o->rate) + 8;
         o->scratch = malloc((size_t)o->scratch_frames * 2 * o->ch);
         if (!o->scratch) { aa_close(o); atomic_store(&o->lost, 1); return AAUDIO_ERROR_NO_MEMORY; }
@@ -387,7 +432,8 @@ static aaudio_result_t aa_open(struct aa_out *o) {
         if (feed && o->ch <= FEED_MAXCH && (o->ring = malloc((size_t)FEED_RING * 2 * o->ch))) o->target = (uint32_t)((int64_t)burst * RATE / o->rate) + RATE / 200;
     }
     if (want < o->rate / 100) want = o->rate / 100;
-    const char *e = getenv("DM_DBG_AU_FRAMES"); if (e && atoi(e) > 0) want = atoi(e);
+    const char *e = getenv("DM_DBG_AU_FRAMES");
+    if (e && atoi(e) > 0) want = atoi(e);
     int32_t got = AAudioStream_setBufferSizeInFrames(o->s, want);
     LOG("audio #%d AAudio stream: %d Hz, %d channels, burst %d frames, buffer %d frames (asked %d), %s, %s, device %d", o->a->id, o->rate, o->ch, burst, got, want,
         AAudioStream_getPerformanceMode(o->s) == AAUDIO_PERFORMANCE_MODE_LOW_LATENCY ? "low latency" : "not low latency",
@@ -396,13 +442,15 @@ static aaudio_result_t aa_open(struct aa_out *o) {
 }
 // Never fails for a missing device: the output then has no stream, and each start tries to open one (au_go's silent sink and retries cover the gap)
 static au_status_t au_create(aout *a) {
-    struct aa_out *o = calloc(1, sizeof *o); if (!o) { a->au = NULL; return -1; }
+    struct aa_out *o = calloc(1, sizeof *o);
+    if (!o) { a->au = NULL; return -1; }
     o->a = a; o->ch = device_channels(a); atomic_init(&o->lost, 0);
     aa_open(o); a->au = o; return 0;
 }
 static au_status_t au_start(au_t o) {
     if (!o) return -1;
-    if (atomic_load(&o->lost) || !o->s || AAudioStream_getState(o->s) == AAUDIO_STREAM_STATE_DISCONNECTED) { aaudio_result_t r = aa_open(o); if (r != AAUDIO_OK) return r; }
+    if (atomic_load(&o->lost) || !o->s || AAudioStream_getState(o->s) == AAUDIO_STREAM_STATE_DISCONNECTED) { aaudio_result_t r = aa_open(o);
+    if (r != AAUDIO_OK) return r; }
     aa_feed_start(o);   // PEANUTS
     aaudio_result_t r = AAudioStream_requestStart(o->s);
     if (r != AAUDIO_OK) { atomic_store(&o->lost, 1); aa_feed_stop(o); }   // PEANUTS: feeder stopped (the silent sink takes the queue)
@@ -427,7 +475,8 @@ static void *au_create_th(void *a) { return (void *)(intptr_t)au_create(a); }
 static void au_open(aout *a) {
     pthread_t t; void *r = NULL;
     if (pthread_create(&t, NULL, au_create_th, a) || dm_host_thread_join(t, &r)) die("AudioUnit setup: cannot start its thread");
-    au_status_t st = (au_status_t)(intptr_t)r; if (st) die("AudioUnit setup failed (status %d)", (int)st);
+    au_status_t st = (au_status_t)(intptr_t)r;
+    if (st) die("AudioUnit setup failed (status %d)", (int)st);
 }
 // Silent sink: consumes in real time at 48 kHz every 5 ms. When more than 100 ms behind (iOS suspended the whole process in the background, SIGSTOP on the Mac), restart the count from now and do not make up the missed time --
 // making it up would pull hundreds of times in one go (seconds' worth), releasing all of the game's buffers and logging hundreds of underruns; a suspended console does not play that stretch either
@@ -515,7 +564,8 @@ static void *au_watchdog(void *p) {
         pthread_mutex_lock(&g_aos_lock);
         uint64_t t = now_ns();
         for (int i = 0; i < AOMAX; i++) {
-            aout *a = g_aos[i]; if (!a || !a->au) continue;
+            aout *a = g_aos[i];
+    if (!a || !a->au) continue;
             uint64_t n = atomic_load_explicit(&a->cb_n, memory_order_relaxed);
             int lost = 0;
 #if PLAT_ANDROID
@@ -542,7 +592,8 @@ static void *au_watchdog(void *p) {
     }
     return NULL;
 }
-static void au_watchdog_start(void) { pthread_t t; if (!pthread_create(&t, NULL, au_watchdog, NULL)) pthread_detach(t); }
+static void au_watchdog_start(void) { pthread_t t;
+    if (!pthread_create(&t, NULL, au_watchdog, NULL)) pthread_detach(t); }
 
 // AudioOutParameter = { int32 sampleRate; uint16 channelCount; uint16 _r; ... }, 0 = system default (48 kHz / 2 channels)
 HLE_FORCE("_ZN2nn5audio27InitializeAudioOutParameterEPNS0_17AudioOutParameterE", "audio output parameter defaults", void, h_au_InitParam, uint8_t *p) { memset(p, 0, 8); }
@@ -629,7 +680,8 @@ static void au_release_pending(aout *a) {
     atomic_store_explicit(&a->rel_tail, rw, memory_order_release);
     atomic_store_explicit(&a->q_head, qh, memory_order_release); a->pos = 0;
     pthread_mutex_unlock(&a->m);
-    if (released) { if (a->event) notify_release(a); if (a->rel_sem) plat_sem_signal(a->rel_sem); }
+    if (released) { if (a->event) notify_release(a);
+    if (a->rel_sem) plat_sem_signal(a->rel_sem); }
 }
 static void au_stop_at(void *g, void *lr) {   // lr NULL: the stop inside Close, not logged separately
     aout *a = ao(g);
@@ -688,7 +740,9 @@ HLE_FORCE("_ZN2nn5audio20AppendAudioOutBufferEPNS0_8AudioOutEPNS0_14AudioOutBuff
     aout *a = ao(g);
     // Diagnostic switch DM_AUDIO_DUMP=<file>: every PCM block the game appends is written out as is (16-bit, 48 kHz, channel count per the OpenAudioOut log, usually 6). Used to judge "did a given sound play or not":
     // cross-correlate the original game's audio against it (this is how the tier-one drop sound was verified). The file is opened only when the variable is set; when unset this costs only one extra cached check
-    { static FILE *df; static int on = -1; if (on < 0) { const char *e = getenv("DM_AUDIO_DUMP"); on = e != NULL; if (on && !(df = fopen(e, "wb"))) LOG("[RED] DM_AUDIO_DUMP cannot open %s", e); }
+    { static FILE *df; static int on = -1;
+    if (on < 0) { const char *e = getenv("DM_AUDIO_DUMP"); on = e != NULL;
+    if (on && !(df = fopen(e, "wb"))) LOG("[RED] DM_AUDIO_DUMP cannot open %s", e); }
       if (df && b && b->ptr && b->size) fwrite(b->ptr, 1, (size_t)b->size, df); }
     pthread_mutex_lock(&a->m);
     uint32_t qt = atomic_load_explicit(&a->q_tail, memory_order_relaxed);
@@ -747,7 +801,8 @@ HLE_FORCE("_ZN2nn5audio22GetAudioInSampleFormatEPKNS0_7AudioInE", "recording sam
 enum { OS_NONE = 0, OS_STOPPED = 1, OS_STARTED = 2, OS_FLOAT = 5, OS_PCM16 = 2 };
 typedef struct { uint8_t key[64]; pthread_mutex_t m; int ch, fmt, cap, queued, nblk, state; } ostream;   // key: the AudioOut's object (au_info writes its first 16 bytes)
 typedef struct { gbuf b; int frames; int16_t pcm[]; } oblock;
-static ostream *os_of(const void *g) { ostream *o = objmap_get(g); if (!o) die("OutputStream %p was not opened by the host", g); return o; }
+static ostream *os_of(const void *g) { ostream *o = objmap_get(g);
+    if (!o) die("OutputStream %p was not opened by the host", g); return o; }
 static void os_reclaim(ostream *o) {   // under o->m: the blocks the output played
     gbuf *b; while ((b = h_au_Released(o->key))) { oblock *k = (oblock *)b; o->queued -= k->frames; o->nblk--; free(k); }
 }
@@ -766,7 +821,8 @@ static Result os_open(void *g, void *ev, const int32_t *fmt, int frames, void *l
     if (f != OS_FLOAT && f != OS_PCM16) { LOG("[RED] OutputStream sample format %d: not supported, the open fails", f); return RES_FAIL; }
     if (rate && rate != RATE) { LOG("[RED] OutputStream sample rate %d: not supported (48 kHz only), the open fails", rate); return RES_FAIL; }
     if (ch <= 0 || frames <= 0) return RES_FAIL;
-    ostream *o = calloc(1, sizeof *o); if (!o) die("OutputStream calloc");
+    ostream *o = calloc(1, sizeof *o);
+    if (!o) die("OutputStream calloc");
     pthread_mutex_init(&o->m, NULL); o->ch = ch; o->fmt = f; o->cap = frames; o->state = OS_STOPPED;
     uint8_t param[8] = {0}; *(int32_t *)param = RATE; *(uint16_t *)(param + 4) = (uint16_t)ch;
     Result r = au_open_at(o->key, ev, "OutputStream", param, lr);
@@ -797,7 +853,8 @@ HLE_FORCE_BIG("_ZN2nn5audio18StartOutputStreamsEPKPNS0_16OutputStreamTypeEi", "s
     void *lr = dm_bigstack_caller(__builtin_return_address(0));
     for (int i = 0; i < n; i++) {
         ostream *o = os_of(gs[i]); o->state = OS_STARTED;
-        Result r = au_start_at(o->key, lr); if (r) return r;
+        Result r = au_start_at(o->key, lr);
+    if (r) return r;
     }
     return RES_OK;
 }
@@ -811,7 +868,8 @@ HLE_FORCE("_ZN2nn5audio17PurgeOutputStreamEPNS0_16OutputStreamTypeE", "drop the 
     pthread_mutex_lock(&o->m); os_reclaim(o); pthread_mutex_unlock(&o->m);
 }
 HLE_FORCE_BIG("_ZN2nn5audio17CloseOutputStreamEPNS0_16OutputStreamTypeE", "close the stream's output", void, h_os_Close, void *g) {
-    ostream *o = objmap_get(g); if (!o) return;
+    ostream *o = objmap_get(g);
+    if (!o) return;
     au_stop_at(o->key, NULL);
     pthread_mutex_lock(&o->m); os_reclaim(o); pthread_mutex_unlock(&o->m);
     au_close(o->key, dm_bigstack_caller(__builtin_return_address(0)));
@@ -832,7 +890,8 @@ HLE_FORCE("_ZN2nn5audio17WriteOutputStreamEPNS0_16OutputStreamTypeEPKvi", "frame
     if (frames <= 0 || !data) return 0;
     pthread_mutex_lock(&o->m); os_reclaim(o);
     if (o->nblk >= QMAX - 1 || frames > o->cap - o->queued) { pthread_mutex_unlock(&o->m); return 0; }
-    oblock *k = malloc(sizeof *k + (size_t)frames * o->ch * 2); if (!k) die("OutputStream block malloc");
+    oblock *k = malloc(sizeof *k + (size_t)frames * o->ch * 2);
+    if (!k) die("OutputStream block malloc");
     size_t n = (size_t)frames * o->ch;
     if (o->fmt == OS_FLOAT) {
         const float *in = data;
@@ -919,7 +978,8 @@ void dm_audio_suspend(int on) {
 void dm_audio_reset(void) {
     pthread_mutex_lock(&g_aos_lock);
     for (int i = 0; i < AOMAX; i++) {
-        aout *a = g_aos[i]; if (!a || !a->au) continue;
+        aout *a = g_aos[i];
+    if (!a || !a->au) continue;
         int playing = a->backend == BK_AU;
         if (playing) { au_stop(a->au); a->backend = BK_NONE; }
         au_teardown(a->au);

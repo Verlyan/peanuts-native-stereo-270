@@ -81,6 +81,10 @@ final class Native {
     /** Display.getRotation(). */
     static native void motionRotation(int rotation);
 
+
+    /** The active audio output is the built-in speaker, and nothing else (GameActivity's AudioDeviceCallback): the host then swaps L/R in reverse-landscape (#270). */
+    static native void setAudioBuiltinSpeaker(boolean on);
+
     /** 0 onPause, 1 onStop, 2 onStart, 3 onResume, 4 pause (the game suspended while its screen shows), 5 continue (input_android.h). */
     static native void lifecycle(int event);
 
@@ -90,6 +94,7 @@ final class Native {
     static native void audioInterrupt(boolean on);
 
     static native void audioRouteChanged();
+    static native void setAudioSwapOverride(boolean on);
 
     /** The overlay's frame rate (nxhost_fps): out[0] game frames a second, out[1] images presented a second, out[2] the game's frame time in ms, out[3] frame generation
      *  (0 off, 1 generating, 2 on and not generating, -1 unavailable), out[4] images per game frame, out[5] GPU ms a game frame (-1: none). False when stale (no present for 2.5 s) or not in this host. */
