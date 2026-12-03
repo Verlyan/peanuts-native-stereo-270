@@ -62,6 +62,7 @@ jobs:
             -PnxPackStage=/tmp/nxwork/stage \
             -PnxApp=peanuts \
             -PnxAppId=peanutsdev \
+            -PnxKits=remote \
             -PnxVersionCode=${{ github.run_number }} \
             apk
 
