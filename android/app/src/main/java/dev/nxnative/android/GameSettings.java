@@ -311,6 +311,7 @@ final class GameSettings {
 
         // ---- Controls ----
         controls.add(new Ui.Setting(a, "📳", "Rumble", null).toggle(a, Prefs.rumble(a, id), (b, on) -> Prefs.rumble(a, id, on)).says("The controller, or the phone without one", "No rumble"));
+        controls.add(new Ui.Setting(a, "\ud83d\udd0a", "Swap stereo channels", null).toggle(a, Prefs.swapStereo(a, id), (b, on) -> Prefs.swapStereo(a, id, on)).says("Always swap Left and Right audio channels", "Auto (reverse-landscape speakers only)"));
         controls.add(new Ui.Setting(a, "🕹️", "Button mapping", v -> PadMapUi.forGame(a, g, again)).value(PadMapUi.label(a, id)).chevron(a));
         controls.add(new Ui.Setting(a, "🎮", "On-screen controller", v -> TouchPage.open(a, id, g.name)).value(TouchPage.gameLabel(a, id)).chevron(a));   // this game's own settings and layout
         controls.add(new Ui.Setting(a, "🎯", "Motion sensitivity", v -> motionSens(a, g, again)).value(Prefs.MOTION_NAMES[Prefs.motionSens(a, id)]).note("How far the phone's gyro turns the aim; from the next start").chevron(a));

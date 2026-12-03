@@ -380,6 +380,8 @@ public final class MainActivity extends Activity {
         perf.addView(capRow.view);
         perf.addView(ScreenMode.defaultRow(this).view);   // PEANUTS: Console mode's default for every game
         perf.addView(ResScale.defaultRow(this).view);   // PEANUTS: Resolution scale's default for every game
+        ctl.addView(new Ui.Setting(this, "\ud83d\udd0a", "Swap stereo channels", null).toggle(this, Prefs.swapStereo(this), (b, on) -> Prefs.swapStereoDefault(this, on))
+                .value("Always swap Left and Right channels (Off = Auto)").view);
         perf.addView(new Ui.Setting(this, "🚀", "Use fast cores", null).toggle(this, Prefs.pinThreads(this), (b, on) -> Prefs.pinThreadsDefault(this, on))
                 .value("Keeps the busiest threads off the small cores").view);
         // PEANUTS: the Xbox button label swap row is removed (owner 2026-11-26; Prefs.dropXboxSwap)

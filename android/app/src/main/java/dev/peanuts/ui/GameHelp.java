@@ -43,6 +43,7 @@ public final class GameHelp {
         m.put("Game language", "The language the game starts in. Default follows the phone's language where the game has it.");
         // Controls
         m.put("Rumble", "Lets this game rumble the controller, or the phone when no controller is connected.");
+        m.put("Swap stereo channels", "Always swaps Left and Right audio channels for this game. Off uses automatic reverse-landscape speaker detection.");
         m.put("Button mapping", "Which button of your controller presses which Switch button, for this game. Default follows Settings.");
         m.put("On-screen controller", "The touch buttons for this game: its own Show, Size, sticks and layout. What is not set here follows Settings.");
         m.put("Motion sensitivity", "How far the phone's gyro turns the aim. From the next start.");
