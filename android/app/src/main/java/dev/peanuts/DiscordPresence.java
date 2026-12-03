@@ -48,10 +48,38 @@ public final class DiscordPresence {
         if (t != null) t.interrupt();
     }
 
-    private static String fetchAsset(String tok, String tid) {
-        if (tid.length() != 16) return null;
+    private static String findCoverUrl(String game) {
         try {
-            String img = "https://tinfoil.media" + tid + "/256/256";
+            String clean = game.replace("®", "").replace("™", "").replace("–", "-").trim();
+            String q = URLEncoder.encode(clean, "UTF-8");
+            String api = "https://nintendo-europe.com" + q
+                + "&fq=type:GAME%20AND%20system_type:nintendoswitch*&rows=1&wt=json";
+            HttpsURLConnection c = (HttpsURLConnection) new URL(api).openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(5000);
+            if (c.getResponseCode() != 200) return null;
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            try (InputStream i = c.getInputStream()) {
+                byte[] buf = new byte[1024]; int n;
+                while ((n = i.read(buf)) > 0) b.write(buf, 0, n);
+            }
+            JSONArray docs = new JSONObject(b.toString("UTF-8"))
+                .getJSONObject("response").optJSONArray("docs");
+            if (docs == null || docs.length() == 0) return null;
+            JSONObject doc = docs.getJSONObject(0);
+            String img = doc.optString("image_url_sq_s", doc.optString("image_url", ""));
+            if (img.isEmpty()) return null;
+            return img.startsWith("//") ? "https:" + img : img;
+        } catch (Exception e) {
+            Log.w(TAG, "findCoverUrl failed: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private static String fetchAsset(String tok, String game) {
+        try {
+            String img = findCoverUrl(game);
+            if (img == null) return null;
             String api = "https://discord.com" + APP + "/external-assets";
             HttpsURLConnection c = (HttpsURLConnection) new URL(api).openConnection();
             c.setRequestMethod("POST");
@@ -63,7 +91,8 @@ public final class DiscordPresence {
             byte[] body = new JSONObject().put("urls", new JSONArray().put(img))
                 .toString().getBytes(StandardCharsets.UTF_8);
             try (OutputStream o = c.getOutputStream()) { o.write(body); }
-            if (c.getResponseCode() != 200) return null;
+            int code = c.getResponseCode();
+            if (code != 200) { Log.w(TAG, "external-assets HTTP " + code); return null; }
             ByteArrayOutputStream b = new ByteArrayOutputStream();
             try (InputStream i = c.getInputStream()) {
                 byte[] buf = new byte[1024]; int n;
@@ -73,7 +102,10 @@ public final class DiscordPresence {
             if (arr.length() == 0) return null;
             String ext = arr.getJSONObject(0).optString("external_asset_path", "");
             return ext.isEmpty() ? null : "mp:" + ext;
-        } catch (Exception e) { return null; }
+        } catch (Exception e) {
+            Log.w(TAG, "fetchAsset failed: " + e.getMessage());
+            return null;
+        }
     }
 
     private static JSONObject buildPresence(String game, long t0, String asset) throws JSONException {
@@ -87,7 +119,7 @@ public final class DiscordPresence {
     }
 
     private static void loop(String tok, String tid, String game, long t0) {
-        String asset = fetchAsset(tok, tid);
+        String asset = fetchAsset(tok, game);
         while (active) {
             Socket s = null; Thread hb = null;
             try {
