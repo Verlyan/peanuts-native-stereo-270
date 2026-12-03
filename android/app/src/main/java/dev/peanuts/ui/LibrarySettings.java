@@ -227,8 +227,7 @@ public final class LibrarySettings {
                 });
         mixAudioRow.view.setOnClickListener(v -> mixAudioRow.toggle.toggle());
         card.addView(mixAudioRow.view);
-        PUi.Setting dr = new PUi.Setting(
-                a, "", "Discord Rich Presence", null)
+        PUi.Setting dr = new PUi.Setting(a, "", "Discord Rich Presence", null)
                 .toggle(a, PeanutsPrefs.discordRpc(a),
                 (b, on) -> {
                     Feel.toggled(b, on);
@@ -237,8 +236,7 @@ public final class LibrarySettings {
         dr.view.setOnClickListener(
                 v -> dr.toggle.toggle());
         card.addView(dr.view);
-        PUi.Setting dt = new PUi.Setting(
-                a, "", "Discord token", null)
+        PUi.Setting dt = new PUi.Setting(a, "", "Discord token", null)
                 .value(PeanutsPrefs.discordToken(a)
                     .isEmpty() ? "Not set" : "Set")
                 .chevron(a);
