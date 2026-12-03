@@ -63,6 +63,7 @@ jobs:
             -PnxApp=peanuts \
             -PnxAppId=peanutsdev \
             -PnxKits=remote \
+            -PnxVersion=$(tr -d '[:space:]' < ../../peanuts/VERSION) \
             -PnxVersionCode=${{ github.run_number }} \
             apk
 
