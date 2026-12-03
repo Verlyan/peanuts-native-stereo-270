@@ -76,6 +76,16 @@ public final class DiscordPresence {
         } catch (Exception e) { return null; }
     }
 
+    private static JSONObject buildPresence(String game, long t0, String asset) throws JSONException {
+        JSONObject act = new JSONObject().put("name", game).put("type", 0)
+            .put("application_id", APP).put("details", "via Peanuts Native").put("state", "Android")
+            .put("timestamps", new JSONObject().put("start", t0));
+        if (asset != null)
+            act.put("assets", new JSONObject().put("large_image", asset).put("large_text", game));
+        return new JSONObject().put("since", t0).put("activities", new JSONArray().put(act))
+            .put("status", "online").put("afk", false);
+    }
+
     private static void loop(String tok, String tid, String game, long t0) {
         String asset = fetchAsset(tok, tid);
         while (active) {
@@ -121,7 +131,12 @@ public final class DiscordPresence {
                     JSONObject p = new JSONObject(msg);
                     if (!p.isNull("s")) seq[0] = p.getInt("s");
                     int op = p.optInt("op", -1);
-                    if (op == 1) {
+                    String ev = p.optString("t", "");
+                    if (op == 0 && "READY".equals(ev)) {
+                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(game, t0, asset));
+                        synchronized (lk) { send(ws, pu.toString()); }
+                        Log.i(TAG, "READY -> sent PRESENCE_UPDATE: Playing " + game);
+                    } else if (op == 1) {
                         JSONObject pg = new JSONObject().put("op", 1)
                             .put("d", seq[0] >= 0 ? seq[0] : JSONObject.NULL);
                         synchronized (lk) { send(ws, pg.toString()); }
