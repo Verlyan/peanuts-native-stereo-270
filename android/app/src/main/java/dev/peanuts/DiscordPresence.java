@@ -77,6 +77,31 @@ public final class DiscordPresence {
         }
     }
 
+    private static String fetchDefaultAsset(String tok) {
+        try {
+            String api = "https://discord.com" + APP + "/assets";
+            HttpsURLConnection c = (HttpsURLConnection) new URL(api).openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(5000);
+            c.setRequestProperty("Authorization", tok);
+            if (c.getResponseCode() != 200) return "peanuts";
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            try (InputStream i = c.getInputStream()) {
+                byte[] buf = new byte[1024]; int n;
+                while ((n = i.read(buf)) > 0) b.write(buf, 0, n);
+            }
+            JSONArray arr = new JSONArray(b.toString("UTF-8"));
+            for (int k = 0; k < arr.length(); k++) {
+                JSONObject o = arr.getJSONObject(k);
+                if ("peanuts".equals(o.optString("name"))) {
+                    String id = o.optString("id", "");
+                    if (!id.isEmpty()) return id;
+                }
+            }
+        } catch (Exception ignored) {}
+        return "peanuts";
+    }
+
     private static String fetchAsset(String tok, String game) {
         try {
             String img = findCoverUrl(game);
@@ -127,6 +152,7 @@ public final class DiscordPresence {
                 InputStream in = s.getInputStream(); OutputStream out = s.getOutputStream();
                 hs(in, out);
                 final OutputStream ws = out; final int[] seq = {-1}; final Object lk = new Object();
+                String defAsset = fetchDefaultAsset(tok);
                 String raw = read(in);
                 if (raw == null) throw new EOFException("EOF waiting for HELLO");
                 long iv = new JSONObject(raw).getJSONObject("d").getLong("heartbeat_interval");
@@ -151,7 +177,7 @@ public final class DiscordPresence {
                     .put("token", tok)
                     .put("capabilities", 16381)
                     .put("properties", pr)
-                    .put("presence", buildPresence(game, t0, null)));
+                    .put("presence", buildPresence(game, t0, defAsset)));
                 synchronized (lk) { send(ws, id.toString()); }
 
                 while (active) {
@@ -162,7 +188,7 @@ public final class DiscordPresence {
                     int op = p.optInt("op", -1);
                     String ev = p.optString("t", "");
                     if (op == 0 && "READY".equals(ev)) {
-                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(game, t0, null));
+                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(game, t0, defAsset));
                         synchronized (lk) { send(ws, pu.toString()); }
                         new Thread(() -> {
                             String asset = fetchAsset(tok, game);
