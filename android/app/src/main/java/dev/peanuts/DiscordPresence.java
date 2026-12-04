@@ -63,18 +63,24 @@ public final class DiscordPresence {
         if (s != null) {
             Thread closer = new Thread(() -> {
                 try {
+                    String clear = new JSONObject().put("op", 3).put("d", new JSONObject()
+                        .put("since", JSONObject.NULL)
+                        .put("activities", new JSONArray())
+                        .put("status", "online")
+                        .put("afk", false)).toString();
                     byte[] m = new byte[4];
                     new SecureRandom().nextBytes(m);
-                    byte[] frame = new byte[]{(byte) 0x88, (byte) 0x80, m[0], m[1], m[2], m[3]};
+                    byte[] closeFrame = new byte[]{(byte) 0x88, (byte) 0x80, m[0], m[1], m[2], m[3]};
+                    OutputStream out = s.getOutputStream();
                     if (lk != null) {
                         synchronized (lk) {
-                            OutputStream out = s.getOutputStream();
-                            out.write(frame);
+                            send(out, clear);
+                            out.write(closeFrame);
                             out.flush();
                         }
                     } else {
-                        OutputStream out = s.getOutputStream();
-                        out.write(frame);
+                        send(out, clear);
+                        out.write(closeFrame);
                         out.flush();
                     }
                 } catch (Exception ignored) {
@@ -84,6 +90,7 @@ public final class DiscordPresence {
             }, "discord-close");
             closer.setDaemon(true);
             closer.start();
+            try { closer.join(250); } catch (InterruptedException ignored) {}
         }
         Thread t = runner;
         runner = null;
