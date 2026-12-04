@@ -14,12 +14,20 @@ public final class DiscordPresence {
     private static final String HOST = "gateway.discord.gg";
     private static final String PATH = "/?v=10&encoding=json";
     private static final String APP = "1578129113539944499";
-    private static final Set<String> UPLOADED = new HashSet<>(Arrays.asList(
-        "010003f003a34000", "01001f5010dfa000", "0100453019aa8000",
-        "0100535012974000", "01005ca01580e000", "01006f8002326000",
-        "01007ef00011e000", "010085500130a000", "0100a00019de0000",
-        "0100f7e00c70e000"
-    ));
+    private static final String FALLBACK_ASSET = "1578406087852294205";
+    private static final Map<String, String> ASSETS = new HashMap<>();
+    static {
+        ASSETS.put("010003f003a34000", "1578404920212721784");
+        ASSETS.put("01001f5010dfa000", "1578404921714147480");
+        ASSETS.put("0100453019aa8000", "1578404921307566333");
+        ASSETS.put("0100535012974000", "1578404918732128317");
+        ASSETS.put("01005ca01580e000", "1578404921814941707");
+        ASSETS.put("01006f8002326000", "1578404921546637434");
+        ASSETS.put("01007ef00011e000", "1578404921085132881");
+        ASSETS.put("010085500130a000", "1578404920703586324");
+        ASSETS.put("0100a00019de0000", "1578404918971080768");
+        ASSETS.put("0100f7e00c70e000", "1578404920133165056");
+    }
     private static volatile Thread runner;
     private static volatile boolean active;
     private static volatile Socket sockRef;
@@ -56,7 +64,7 @@ public final class DiscordPresence {
     }
 
     private static JSONObject buildPresence(String tidLower, String game, long t0) throws JSONException {
-        String assetKey = UPLOADED.contains(tidLower) ? tidLower : "peanuts";
+        String assetKey = ASSETS.containsKey(tidLower) ? ASSETS.get(tidLower) : FALLBACK_ASSET;
         JSONObject act = new JSONObject()
             .put("name", game)
             .put("type", 0)
