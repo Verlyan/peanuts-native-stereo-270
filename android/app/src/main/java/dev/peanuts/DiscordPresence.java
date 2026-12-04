@@ -31,6 +31,7 @@ public final class DiscordPresence {
     private static volatile Thread runner;
     private static volatile boolean active;
     private static volatile Socket sockRef;
+    private static volatile Object lockRef;
     private static volatile String curId;
     private static volatile long tStart;
 
@@ -55,9 +56,35 @@ public final class DiscordPresence {
     public static synchronized void stop() {
         active = false;
         curId = null;
-        Socket s = sockRef;
+        final Socket s = sockRef;
+        final Object lk = lockRef;
         sockRef = null;
-        if (s != null) { try { s.close(); } catch (Exception e) {} }
+        lockRef = null;
+        if (s != null) {
+            Thread closer = new Thread(() -> {
+                try {
+                    byte[] m = new byte[4];
+                    new SecureRandom().nextBytes(m);
+                    byte[] frame = new byte[]{(byte) 0x88, (byte) 0x80, m[0], m[1], m[2], m[3]};
+                    if (lk != null) {
+                        synchronized (lk) {
+                            OutputStream out = s.getOutputStream();
+                            out.write(frame);
+                            out.flush();
+                        }
+                    } else {
+                        OutputStream out = s.getOutputStream();
+                        out.write(frame);
+                        out.flush();
+                    }
+                } catch (Exception ignored) {
+                } finally {
+                    try { s.close(); } catch (Exception ignored) {}
+                }
+            }, "discord-close");
+            closer.setDaemon(true);
+            closer.start();
+        }
         Thread t = runner;
         runner = null;
         if (t != null) t.interrupt();
@@ -91,9 +118,11 @@ public final class DiscordPresence {
                 InputStream in = s.getInputStream(); OutputStream out = s.getOutputStream();
                 hs(in, out);
                 final OutputStream ws = out; final int[] seq = {-1}; final Object lk = new Object();
+                lockRef = lk;
                 String raw = read(in);
                 if (raw == null) throw new EOFException("EOF waiting for HELLO");
                 long iv = new JSONObject(raw).getJSONObject("d").getLong("heartbeat_interval");
+                s.setSoTimeout((int) Math.min(iv + 15000L, Integer.MAX_VALUE));
                 hb = new Thread(() -> {
                     try {
                         Thread.sleep(Math.min(iv / 2, 5000));
@@ -139,7 +168,7 @@ public final class DiscordPresence {
             } finally {
                 if (hb != null) hb.interrupt();
                 if (s != null) { try { s.close(); } catch (Exception e) {} }
-                if (sockRef == s) sockRef = null;
+                if (sockRef == s) { sockRef = null; lockRef = null; }
             }
             if (active) { try { Thread.sleep(5000); } catch (Exception e) { break; } }
         }
