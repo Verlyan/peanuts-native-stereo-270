@@ -23,8 +23,8 @@ public final class DiscordPresence {
         if (!PeanutsPrefs.discordRpc(c)) { stop(); return; }
         String tok = PeanutsPrefs.discordToken(c).trim();
         if (tok.isEmpty()) return;
-        String id = tid == null ? "" : tid.trim().toUpperCase();
-        String g = (game == null || game.trim().isEmpty()) ? "Switch" : game.trim();
+        String id = tid == null ? "" : tid.trim().toLowerCase();
+        String g = (game == null || game.trim().isEmpty()) ? "Nintendo Switch" : game.trim();
         String key = id + ":" + g;
         if (active && key.equals(curId) && runner != null && runner.isAlive()) return;
         stop();
@@ -48,102 +48,58 @@ public final class DiscordPresence {
         if (t != null) t.interrupt();
     }
 
-    private static String findCoverUrl(String game) {
-        try {
-            String clean = game.replace("®", "").replace("™", "").replace("–", "-").trim();
-            String q = URLEncoder.encode(clean, "UTF-8");
-            String api = "https://nintendo-europe.com" + q
-                + "&fq=type:GAME%20AND%20system_type:nintendoswitch*&rows=1&wt=json";
-            HttpsURLConnection c = (HttpsURLConnection) new URL(api).openConnection();
-            c.setRequestProperty("User-Agent", "Mozilla/5.0");
-            c.setConnectTimeout(5000);
-            c.setReadTimeout(5000);
-            if (c.getResponseCode() != 200) return null;
-            ByteArrayOutputStream b = new ByteArrayOutputStream();
-            try (InputStream i = c.getInputStream()) {
-                byte[] buf = new byte[1024]; int n;
-                while ((n = i.read(buf)) > 0) b.write(buf, 0, n);
-            }
-            JSONArray docs = new JSONObject(b.toString("UTF-8"))
-                .getJSONObject("response").optJSONArray("docs");
-            if (docs == null || docs.length() == 0) return null;
-            JSONObject doc = docs.getJSONObject(0);
-            String img = doc.optString("image_url_sq_s", doc.optString("image_url", ""));
-            if (img.isEmpty()) return null;
-            return img.startsWith("//") ? "https:" + img : img;
-        } catch (Exception e) {
-            Log.w(TAG, "findCoverUrl failed: " + e.getMessage());
-            return null;
-        }
-    }
-
-    private static String fetchDefaultAsset(String tok) {
+    private static String resolveAssetId(String tok, String tidLower) {
         try {
             String api = "https://discord.com" + APP + "/assets";
             HttpsURLConnection c = (HttpsURLConnection) new URL(api).openConnection();
             c.setConnectTimeout(5000);
             c.setReadTimeout(5000);
             c.setRequestProperty("Authorization", tok);
-            if (c.getResponseCode() != 200) return "peanuts";
-            ByteArrayOutputStream b = new ByteArrayOutputStream();
-            try (InputStream i = c.getInputStream()) {
-                byte[] buf = new byte[1024]; int n;
-                while ((n = i.read(buf)) > 0) b.write(buf, 0, n);
-            }
-            JSONArray arr = new JSONArray(b.toString("UTF-8"));
-            for (int k = 0; k < arr.length(); k++) {
-                JSONObject o = arr.getJSONObject(k);
-                if ("peanuts".equals(o.optString("name"))) {
-                    String id = o.optString("id", "");
-                    if (!id.isEmpty()) return id;
+            if (c.getResponseCode() == 200) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                try (InputStream i = c.getInputStream()) {
+                    byte[] buf = new byte[1024]; int n;
+                    while ((n = i.read(buf)) > 0) b.write(buf, 0, n);
                 }
+                JSONArray arr = new JSONArray(b.toString("UTF-8"));
+                String fallbackId = null;
+                for (int k = 0; k < arr.length(); k++) {
+                    JSONObject o = arr.getJSONObject(k);
+                    String name = o.optString("name", "");
+                    String id = o.optString("id", "");
+                    if (!id.isEmpty()) {
+                        if (tidLower.equals(name)) return id;
+                        if ("peanuts".equals(name)) fallbackId = id;
+                    }
+                }
+                if (fallbackId != null) return fallbackId;
             }
-        } catch (Exception ignored) {}
-        return "peanuts";
-    }
-
-    private static String fetchAsset(String tok, String game) {
-        try {
-            String img = findCoverUrl(game);
-            if (img == null) return null;
-            String api = "https://discord.com" + APP + "/external-assets";
-            HttpsURLConnection c = (HttpsURLConnection) new URL(api).openConnection();
-            c.setRequestMethod("POST");
-            c.setConnectTimeout(5000);
-            c.setReadTimeout(5000);
-            c.setDoOutput(true);
-            c.setRequestProperty("Authorization", tok);
-            c.setRequestProperty("Content-Type", "application/json");
-            byte[] body = new JSONObject().put("urls", new JSONArray().put(img))
-                .toString().getBytes(StandardCharsets.UTF_8);
-            try (OutputStream o = c.getOutputStream()) { o.write(body); }
-            int code = c.getResponseCode();
-            if (code != 200) { Log.w(TAG, "external-assets HTTP " + code); return null; }
-            ByteArrayOutputStream b = new ByteArrayOutputStream();
-            try (InputStream i = c.getInputStream()) {
-                byte[] buf = new byte[1024]; int n;
-                while ((n = i.read(buf)) > 0) b.write(buf, 0, n);
-            }
-            JSONArray arr = new JSONArray(b.toString("UTF-8"));
-            if (arr.length() == 0) return null;
-            String ext = arr.getJSONObject(0).optString("external_asset_path", "");
-            return ext.isEmpty() ? null : (ext.startsWith("mp:") ? ext : "mp:" + ext);
         } catch (Exception e) {
-            Log.w(TAG, "fetchAsset failed: " + e.getMessage());
-            return null;
+            Log.w(TAG, "resolveAssetId err: " + e.getMessage());
         }
+        return tidLower.length() == 16 ? tidLower : "peanuts";
     }
 
-    private static JSONObject buildPresence(String game, long t0, String asset) throws JSONException {
-        JSONObject act = new JSONObject().put("name", game).put("type", 0)
-            .put("application_id", APP).put("details", "via Peanuts Native").put("state", "Android")
-            .put("timestamps", new JSONObject().put("start", t0));
-        act.put("assets", new JSONObject().put("large_image", asset != null ? asset : "peanuts").put("large_text", game));
-        return new JSONObject().put("since", t0).put("activities", new JSONArray().put(act))
-            .put("status", "online").put("afk", false);
+    private static JSONObject buildPresence(String game, long t0, String assetId) throws JSONException {
+        JSONObject act = new JSONObject()
+            .put("name", game)
+            .put("type", 0)
+            .put("application_id", APP)
+            .put("details", "via Peanuts Native")
+            .put("state", "Android")
+            .put("timestamps", new JSONObject().put("start", t0))
+            .put("assets", new JSONObject()
+                .put("large_image", assetId)
+                .put("large_text", game));
+        return new JSONObject()
+            .put("since", t0)
+            .put("activities", new JSONArray().put(act))
+            .put("status", "online")
+            .put("afk", false);
     }
 
-    private static void loop(String tok, String tid, String game, long t0) {
+    private static void loop(String tok, String tidLower, String game, long t0) {
+        String assetId = resolveAssetId(tok, tidLower);
         while (active) {
             Socket s = null; Thread hb = null;
             try {
@@ -152,7 +108,6 @@ public final class DiscordPresence {
                 InputStream in = s.getInputStream(); OutputStream out = s.getOutputStream();
                 hs(in, out);
                 final OutputStream ws = out; final int[] seq = {-1}; final Object lk = new Object();
-                String defAsset = fetchDefaultAsset(tok);
                 String raw = read(in);
                 if (raw == null) throw new EOFException("EOF waiting for HELLO");
                 long iv = new JSONObject(raw).getJSONObject("d").getLong("heartbeat_interval");
@@ -177,7 +132,7 @@ public final class DiscordPresence {
                     .put("token", tok)
                     .put("capabilities", 16381)
                     .put("properties", pr)
-                    .put("presence", buildPresence(game, t0, defAsset)));
+                    .put("presence", buildPresence(game, t0, assetId)));
                 synchronized (lk) { send(ws, id.toString()); }
 
                 while (active) {
@@ -188,17 +143,8 @@ public final class DiscordPresence {
                     int op = p.optInt("op", -1);
                     String ev = p.optString("t", "");
                     if (op == 0 && "READY".equals(ev)) {
-                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(game, t0, defAsset));
+                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(game, t0, assetId));
                         synchronized (lk) { send(ws, pu.toString()); }
-                        new Thread(() -> {
-                            String asset = fetchAsset(tok, game);
-                            if (asset != null && active) {
-                                try {
-                                    JSONObject pu2 = new JSONObject().put("op", 3).put("d", buildPresence(game, t0, asset));
-                                    synchronized (lk) { send(ws, pu2.toString()); }
-                                } catch (Exception ignored) {}
-                            }
-                        }, "discord-cover").start();
                     } else if (op == 1) {
                         JSONObject pg = new JSONObject().put("op", 1)
                             .put("d", seq[0] >= 0 ? seq[0] : JSONObject.NULL);
@@ -219,13 +165,12 @@ public final class DiscordPresence {
     private static void hs(InputStream in, OutputStream out) throws IOException {
         byte[] n = new byte[16]; new SecureRandom().nextBytes(n);
         String k = Base64.encodeToString(n, Base64.NO_WRAP);
-        String eol = "\r\n";
-        String r = "GET " + PATH + " HTTP/1.1" + eol
-            + "Host: " + HOST + eol
-            + "Upgrade: websocket" + eol
-            + "Connection: Upgrade" + eol
-            + "Sec-WebSocket-Key: " + k + eol
-            + "Sec-WebSocket-Version: 13" + eol + eol;
+        String r = "GET " + PATH + " HTTP/1.1\r\n"
+            + "Host: " + HOST + "\r\n"
+            + "Upgrade: websocket\r\n"
+            + "Connection: Upgrade\r\n"
+            + "Sec-WebSocket-Key: " + k + "\r\n"
+            + "Sec-WebSocket-Version: 13\r\n\r\n";
         out.write(r.getBytes(StandardCharsets.UTF_8)); out.flush();
         ByteArrayOutputStream h = new ByteArrayOutputStream();
         int a = 0, b = 0, c = 0, x;
@@ -234,7 +179,8 @@ public final class DiscordPresence {
             if (a == 13 && b == 10 && c == 13 && x == 10) break;
             a = b; b = c; c = x;
         }
-        if (!h.toString("UTF-8").contains("101")) throw new IOException("WS fail");
+        String status = h.toString("UTF-8").split("\r\n")[0];
+        if (!status.contains("101")) throw new IOException("WS upgrade failed: " + status);
     }
 
     private static void send(OutputStream out, String txt) throws IOException {

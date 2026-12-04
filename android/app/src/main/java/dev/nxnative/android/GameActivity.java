@@ -1558,7 +1558,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
 
     // ---- The host's side of the Activity: input devices, audio focus and route, motion, lifecycle ----
-    private void hostSetup() {
+    private void hostSetup() { dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"));
         presentationDeadlineUpdate();   // PEANUTS: publish the initial display deadline once the host is ready
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         inputManager.registerInputDeviceListener(this, ui);

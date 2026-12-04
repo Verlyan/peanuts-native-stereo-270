@@ -475,23 +475,36 @@ public final class PeanutsPrefs {
     // (Removed: a dead, unread duplicate of the "second screen physical/off" pref - dev.peanuts.settings.CompanionSection.secondScreen() is the one
     // Companion.java actually reads, in its own SharedPreferences file ("peanuts", MODE_MULTI_PROCESS).)
 
-    @SuppressWarnings("deprecation")
-    private static SharedPreferences rpcPrefs(Context c) {
-        return c.getSharedPreferences("peanuts_discord", Context.MODE_MULTI_PROCESS);
+    private static java.io.File rpcFile(Context c) {
+        return new java.io.File(c.getFilesDir(), "peanuts_discord.txt");
     }
     public static boolean discordRpc(Context c) {
-        return rpcPrefs(c).getBoolean("discord_rpc", false);
+        java.io.File f = rpcFile(c);
+        if (!f.isFile()) return false;
+        try {
+            String[] lines = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).split("\n", 2);
+            return "1".equals(lines[0].trim());
+        } catch (Exception e) { return false; }
     }
     public static void discordRpc(Context c, boolean b) {
-        rpcPrefs(c).edit().putBoolean("discord_rpc", b).commit();
+        saveRpc(c, b, discordToken(c));
     }
     public static String discordToken(Context c) {
-        return rpcPrefs(c).getString("discord_token", "");
+        java.io.File f = rpcFile(c);
+        if (!f.isFile()) return "";
+        try {
+            String[] lines = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).split("\n", 2);
+            return lines.length > 1 ? lines[1].trim() : "";
+        } catch (Exception e) { return ""; }
     }
     public static void discordToken(Context c, String t) {
-        SharedPreferences.Editor e = rpcPrefs(c).edit();
-        if (t == null || t.isEmpty()) e.remove("discord_token"); else e.putString("discord_token", t);
-        e.commit();
+        saveRpc(c, discordRpc(c), t == null ? "" : t.trim());
+    }
+    private static void saveRpc(Context c, boolean on, String tok) {
+        try {
+            String data = (on ? "1" : "0") + "\n" + (tok == null ? "" : tok.trim());
+            java.nio.file.Files.write(rpcFile(c).toPath(), data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        } catch (Exception ignored) {}
     }
 
     private static void put(Context c, String k, String v) {
