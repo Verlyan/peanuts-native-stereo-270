@@ -5,6 +5,7 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.*;
 import javax.net.ssl.*;
 import org.json.*;
 
@@ -12,7 +13,12 @@ public final class DiscordPresence {
     private static final String TAG = "peanuts.rpc";
     private static final String HOST = "gateway.discord.gg";
     private static final String PATH = "/?v=10&encoding=json";
-    private static final String APP = "1576129113539944499";
+        private static final Set<String> UPLOADED = new HashSet<>(Arrays.asList(
+        "010003f003a34000", "01001f5010dfa000", "0100453019aa8000",
+        "0100535012974000", "01005ca01580e000", "01006f8002326000",
+        "01007ef00011e000", "010085500130a000", "0100a00019de0000",
+        "0100f7e00c70e000"
+    ));
     private static volatile Thread runner;
     private static volatile boolean active;
     private static volatile Socket sockRef;
@@ -22,6 +28,7 @@ public final class DiscordPresence {
     public static synchronized void start(Context c, String tid, String game) {
         if (!PeanutsPrefs.discordRpc(c)) { stop(); return; }
         String tok = PeanutsPrefs.discordToken(c).trim();
+        String appId = PeanutsPrefs.discordAppId(c).trim();
         if (tok.isEmpty()) return;
         String id = tid == null ? "" : tid.trim().toLowerCase();
         String g = (game == null || game.trim().isEmpty()) ? "Nintendo Switch" : game.trim();
@@ -31,7 +38,7 @@ public final class DiscordPresence {
         curId = key;
         tStart = System.currentTimeMillis();
         active = true;
-        Thread t = new Thread(() -> loop(tok, id, g, tStart), "discord-rpc");
+        Thread t = new Thread(() -> loop(tok, appId, id, g, tStart), "discord-rpc");
         t.setDaemon(true);
         runner = t;
         t.start();
@@ -48,50 +55,20 @@ public final class DiscordPresence {
         if (t != null) t.interrupt();
     }
 
-    private static String resolveAssetId(String tok, String tidLower) {
-        try {
-            String api = "https://discord.com" + APP + "/assets";
-            HttpsURLConnection c = (HttpsURLConnection) new URL(api).openConnection();
-            c.setConnectTimeout(5000);
-            c.setReadTimeout(5000);
-            c.setRequestProperty("Authorization", tok);
-            c.setRequestProperty("User-Agent", "Mozilla/5.0");
-            if (c.getResponseCode() == 200) {
-                ByteArrayOutputStream b = new ByteArrayOutputStream();
-                try (InputStream i = c.getInputStream()) {
-                    byte[] buf = new byte[1024]; int n;
-                    while ((n = i.read(buf)) > 0) b.write(buf, 0, n);
-                }
-                JSONArray arr = new JSONArray(b.toString("UTF-8"));
-                String fallbackId = null;
-                for (int k = 0; k < arr.length(); k++) {
-                    JSONObject o = arr.getJSONObject(k);
-                    String name = o.optString("name", "");
-                    String id = o.optString("id", "");
-                    if (!id.isEmpty()) {
-                        if (tidLower.equals(name)) return id;
-                        if ("peanuts".equals(name) || "peanuts-icon".equals(name)) fallbackId = id;
-                    }
-                }
-                if (fallbackId != null) return fallbackId;
-            }
-        } catch (Exception e) {
-            Log.w(TAG, "resolveAssetId err: " + e.getMessage());
-        }
-        return tidLower.length() == 16 ? tidLower : "peanuts";
-    }
-
-    private static JSONObject buildPresence(String game, long t0, String assetId) throws JSONException {
+    private static JSONObject buildPresence(String appId, String tidLower, String game, long t0) throws JSONException {
+        String assetKey = UPLOADED.contains(tidLower) ? tidLower : "peanuts";
         JSONObject act = new JSONObject()
             .put("name", game)
             .put("type", 0)
-            .put("application_id", APP)
             .put("details", "via Peanuts Native")
             .put("state", "Android")
-            .put("timestamps", new JSONObject().put("start", t0))
-            .put("assets", new JSONObject()
-                .put("large_image", assetId)
-                .put("large_text", game));
+            .put("timestamps", new JSONObject().put("start", t0));
+        if (!appId.isEmpty()) {
+            act.put("application_id", appId)
+               .put("assets", new JSONObject()
+                   .put("large_image", assetKey)
+                   .put("large_text", game));
+        }
         return new JSONObject()
             .put("since", t0)
             .put("activities", new JSONArray().put(act))
@@ -99,8 +76,7 @@ public final class DiscordPresence {
             .put("afk", false);
     }
 
-    private static void loop(String tok, String tidLower, String game, long t0) {
-        String assetId = resolveAssetId(tok, tidLower);
+    private static void loop(String tok, String appId, String tidLower, String game, long t0) {
         while (active) {
             Socket s = null; Thread hb = null;
             try {
@@ -133,7 +109,7 @@ public final class DiscordPresence {
                     .put("token", tok)
                     .put("capabilities", 16381)
                     .put("properties", pr)
-                    .put("presence", buildPresence(game, t0, assetId)));
+                    .put("presence", buildPresence(appId, tidLower, game, t0)));
                 synchronized (lk) { send(ws, id.toString()); }
 
                 while (active) {
@@ -144,7 +120,7 @@ public final class DiscordPresence {
                     int op = p.optInt("op", -1);
                     String ev = p.optString("t", "");
                     if (op == 0 && "READY".equals(ev)) {
-                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(game, t0, assetId));
+                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(appId, tidLower, game, t0));
                         synchronized (lk) { send(ws, pu.toString()); }
                     } else if (op == 1) {
                         JSONObject pg = new JSONObject().put("op", 1)
@@ -165,7 +141,7 @@ public final class DiscordPresence {
 
     private static void hs(InputStream in, OutputStream out) throws IOException {
         byte[] n = new byte[16]; new SecureRandom().nextBytes(n);
-        String k = Base64.encodeToString(n, Base64.NO_WRAP);
+        String k = android.util.Base64.encodeToString(n, android.util.Base64.NO_WRAP);
         String r = "GET " + PATH + " HTTP/1.1\r\n"
             + "Host: " + HOST + "\r\n"
             + "Upgrade: websocket\r\n"

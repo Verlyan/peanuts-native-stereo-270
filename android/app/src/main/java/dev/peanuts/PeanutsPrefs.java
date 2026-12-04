@@ -487,7 +487,7 @@ public final class PeanutsPrefs {
         } catch (Exception e) { return false; }
     }
     public static void discordRpc(Context c, boolean b) {
-        saveRpc(c, b, discordToken(c));
+        saveRpc(c, b, discordToken(c), discordAppId(c));
     }
     public static String discordToken(Context c) {
         java.io.File f = rpcFile(c);
@@ -498,11 +498,22 @@ public final class PeanutsPrefs {
         } catch (Exception e) { return ""; }
     }
     public static void discordToken(Context c, String t) {
-        saveRpc(c, discordRpc(c), t == null ? "" : t.trim());
+        saveRpc(c, discordRpc(c), t == null ? "" : t.trim(), discordAppId(c));
     }
-    private static void saveRpc(Context c, boolean on, String tok) {
+    public static String discordAppId(Context c) {
+        java.io.File f = rpcFile(c);
+        if (!f.isFile()) return "";
         try {
-            String data = (on ? "1" : "0") + "\n" + (tok == null ? "" : tok.trim());
+            String[] lines = new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).split("\n", 3);
+            return lines.length > 2 ? lines[2].trim() : "";
+        } catch (Exception e) { return ""; }
+    }
+    public static void discordAppId(Context c, String appId) {
+        saveRpc(c, discordRpc(c), discordToken(c), appId == null ? "" : appId.trim());
+    }
+    private static void saveRpc(Context c, boolean on, String tok, String appId) {
+        try {
+            String data = (on ? "1" : "0") + "\n" + (tok == null ? "" : tok.trim()) + "\n" + (appId == null ? "" : appId.trim());
             java.nio.file.Files.write(rpcFile(c).toPath(), data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (Exception ignored) {}
     }

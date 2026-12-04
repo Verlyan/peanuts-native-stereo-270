@@ -107,6 +107,7 @@ public final class SettingsHelp {
         put(m, "Play with other apps' sound", "Off, starting a game pauses music or a video, as most games do. On, they keep playing beside the game, a video in picture-in-picture too, and a phone call still pauses the game's sound. From the next game start.", "Off");
         put(m, "Discord Rich Presence", "Shows running game on Discord.", "Off");
         put(m, "Discord token", "Discord token stored on device.", "Not set");
+        put(m, "Discord app ID", "Discord Developer Portal Application ID for cover art.", "Not set");
         // Help
         put(m, "Readiness check", "Checks whether this device can run your games: Android, memory, file access, the GPU and its driver, and each game's needs.", null);
         put(m, "Graphics self-test", "Draws a test picture for a few seconds, with no game, and says whether the GPU and its driver passed.", null);
