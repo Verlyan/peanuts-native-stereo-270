@@ -57,6 +57,7 @@ public final class DiscordPresence {
             c.setRequestProperty("Authorization", tok);
             c.setRequestProperty("User-Agent", "Mozilla/5.0");
             c.setRequestProperty("User-Agent", "Mozilla/5.0");
+            c.setRequestProperty("User-Agent", "Mozilla/5.0");
             if (c.getResponseCode() == 200) {
                 ByteArrayOutputStream b = new ByteArrayOutputStream();
                 try (InputStream i = c.getInputStream()) {
