@@ -1335,7 +1335,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 .setPositiveButton("OK", (d, w) -> end()).setCancelable(false).show();
     }
 
-    private void end() { dev.peanuts.DiscordPresence.stop();
+    private void end() { dev.peanuts.DiscordPresence.stop(this);
         ExitWatch.stopped();
         backToFrontend();
         finish();
@@ -1351,7 +1351,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      * overlay and log loops stop, so a screen created again does not double them (two deviceAdded per pad, two route resets per change) or keep this one alive.
      * The game itself is left as it is: onStop has suspended it
      */
-    @Override protected void onDestroy() { dev.peanuts.DiscordPresence.stop();
+    @Override protected void onDestroy() { dev.peanuts.DiscordPresence.stop(this);
         dev.peanuts.ui.GameControls.clear(controlsHost);   // PEANUTS: no game, no controls on the stats page (unless a newer screen of the game set its own)
         dev.peanuts.ctl.GameLink.unregister(this, peanutsCtl);   // PEANUTS
         peanutsCtl = null;
@@ -1862,11 +1862,11 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         runningDisplayMode.clear(this);   // PEANUTS: a background activity keeps no display request
         resumedNow = false;
         rotationWatch.pause();   // PEANUTS: #811
-        if (started) { Native.motionStop(); if (padMotion != null) padMotion.pause(); Native.lifecycle(0); }
+        if (started) { dev.peanuts.DiscordPresence.stop(this); Native.motionStop(); if (padMotion != null) padMotion.pause(); Native.lifecycle(0); }
         super.onPause();
     }
     @Override protected void onStop() {
-        if (started) { if (!isChangingConfigurations()) dev.peanuts.DiscordPresence.stop(); stopped = true; if (!isChangingConfigurations()) hostInBackground = true; Native.lifecycle(1); }
+        if (started) { if (!isChangingConfigurations()) dev.peanuts.DiscordPresence.stop(this); stopped = true; if (!isChangingConfigurations()) hostInBackground = true; Native.lifecycle(1); }
         if (!isChangingConfigurations()) dev.peanuts.Companion.away();   // PEANUTS: Home or another app is in front: the companion's window leaves the second display (a Presentation outlives its activity's stop)
         super.onStop();
     }

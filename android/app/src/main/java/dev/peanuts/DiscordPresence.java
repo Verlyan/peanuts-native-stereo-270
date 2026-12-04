@@ -35,15 +35,72 @@ public final class DiscordPresence {
     private static volatile String curId;
     private static volatile long tStart;
 
+    private static java.io.File flagFile(Context c) {
+        return new java.io.File(c.getApplicationContext().getFilesDir(), "peanuts_rpc_active");
+    }
+    private static void setFlag(Context c, boolean on) {
+        try {
+            java.io.File f = flagFile(c);
+            if (on) f.createNewFile(); else if (f.exists()) f.delete();
+        } catch (Exception ignored) {}
+    }
+
+    public static void clearOnce(Context c) {
+        if (flagFile(c).exists() || !PeanutsPrefs.discordRpc(c)) return;
+        final String tok = PeanutsPrefs.discordToken(c).trim();
+        if (tok.isEmpty()) return;
+        Thread t = new Thread(() -> {
+            Socket s = null;
+            try {
+                s = SSLSocketFactory.getDefault().createSocket(HOST, 443);
+                s.setSoTimeout(8000);
+                InputStream in = s.getInputStream();
+                OutputStream out = s.getOutputStream();
+                hs(in, out);
+                if (read(in) == null) return;
+                JSONObject clearAct = new JSONObject()
+                    .put("since", JSONObject.NULL)
+                    .put("activities", new JSONArray())
+                    .put("status", "online")
+                    .put("afk", false);
+                JSONObject pr = new JSONObject()
+                    .put("os", "Android")
+                    .put("browser", "Discord Android")
+                    .put("device", "Peanuts Native");
+                JSONObject id = new JSONObject().put("op", 2).put("d", new JSONObject()
+                    .put("token", tok)
+                    .put("capabilities", 16381)
+                    .put("properties", pr)
+                    .put("presence", clearAct));
+                send(out, id.toString());
+                out.flush();
+                Thread.sleep(250);
+                send(out, new JSONObject().put("op", 3).put("d", clearAct).toString());
+                out.flush();
+                Thread.sleep(150);
+                byte[] m = new byte[4];
+                new SecureRandom().nextBytes(m);
+                out.write(new byte[]{(byte) 0x88, (byte) 0x80, m[0], m[1], m[2], m[3]});
+                out.flush();
+            } catch (Exception ignored) {
+            } finally {
+                if (s != null) { try { s.close(); } catch (Exception ignored) {} }
+            }
+        }, "discord-clear-once");
+        t.setDaemon(true);
+        t.start();
+    }
+
     public static synchronized void start(Context c, String tid, String game) {
-        if (!PeanutsPrefs.discordRpc(c)) { stop(); return; }
+        if (!PeanutsPrefs.discordRpc(c)) { stop(c); return; }
         String tok = PeanutsPrefs.discordToken(c).trim();
         if (tok.isEmpty()) return;
         String id = tid == null ? "" : tid.trim().toLowerCase();
         String g = (game == null || game.trim().isEmpty()) ? "Nintendo Switch" : game.trim();
         String key = id + ":" + g;
         if (active && key.equals(curId) && runner != null && runner.isAlive()) return;
-        stop();
+        stop(c);
+        setFlag(c, true);
         curId = key;
         tStart = System.currentTimeMillis();
         active = true;
@@ -51,6 +108,11 @@ public final class DiscordPresence {
         t.setDaemon(true);
         runner = t;
         t.start();
+    }
+
+    public static synchronized void stop(Context c) {
+        if (c != null) setFlag(c, false);
+        stop();
     }
 
     public static synchronized void stop() {
@@ -75,11 +137,15 @@ public final class DiscordPresence {
                     if (lk != null) {
                         synchronized (lk) {
                             send(out, clear);
+                            out.flush();
+                            Thread.sleep(150);
                             out.write(closeFrame);
                             out.flush();
                         }
                     } else {
                         send(out, clear);
+                        out.flush();
+                        Thread.sleep(150);
                         out.write(closeFrame);
                         out.flush();
                     }
@@ -90,7 +156,7 @@ public final class DiscordPresence {
             }, "discord-close");
             closer.setDaemon(true);
             closer.start();
-            try { closer.join(250); } catch (InterruptedException ignored) {}
+            try { closer.join(300); } catch (InterruptedException ignored) {}
         }
         Thread t = runner;
         runner = null;
