@@ -54,6 +54,8 @@ jobs:
           chmod +x android/ondevice/build.sh peanuts/scripts/ondevice-stage.sh dm/peanuts/pack_worker/build.sh
           ./peanuts/scripts/ondevice-stage.sh /tmp/nxwork
 
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
       - name: Build Peanuts Dev APK
         working-directory: android/app
         run: |
