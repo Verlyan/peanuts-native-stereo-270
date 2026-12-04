@@ -554,6 +554,7 @@ public final class MainActivity extends Activity {
         gamePicked(game);
     }
 
+    @Override protected void onStart() { super.onStart(); dev.peanuts.DiscordPresence.clearOnce(this); }
     @Override protected void onResume() {
         super.onResume(); dev.peanuts.DiscordPresence.clearOnce(this);
         resumed = true;
