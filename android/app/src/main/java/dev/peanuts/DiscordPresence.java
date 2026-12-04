@@ -55,6 +55,8 @@ public final class DiscordPresence {
             c.setConnectTimeout(5000);
             c.setReadTimeout(5000);
             c.setRequestProperty("Authorization", tok);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0");
+            c.setRequestProperty("User-Agent", "Mozilla/5.0");
             if (c.getResponseCode() == 200) {
                 ByteArrayOutputStream b = new ByteArrayOutputStream();
                 try (InputStream i = c.getInputStream()) {
@@ -69,7 +71,7 @@ public final class DiscordPresence {
                     String id = o.optString("id", "");
                     if (!id.isEmpty()) {
                         if (tidLower.equals(name)) return id;
-                        if ("peanuts".equals(name)) fallbackId = id;
+                        if ("peanuts".equals(name) || "peanuts-icon".equals(name)) fallbackId = id;
                     }
                 }
                 if (fallbackId != null) return fallbackId;
@@ -77,7 +79,7 @@ public final class DiscordPresence {
         } catch (Exception e) {
             Log.w(TAG, "resolveAssetId err: " + e.getMessage());
         }
-        return tidLower.length() == 16 ? tidLower : "peanuts";
+        return tidLower.length() == 16 ? tidLower : "peanuts-icon";
     }
 
     private static JSONObject buildPresence(String game, long t0, String assetId) throws JSONException {
