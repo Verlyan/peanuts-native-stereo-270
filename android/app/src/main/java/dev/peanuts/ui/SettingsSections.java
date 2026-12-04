@@ -88,7 +88,7 @@ public final class SettingsSections {
                     new Group("In-game panel", r("Mods tab", "mods")),
                     new Group("Updates", r("App update", "download"), r("Check for updates", "update"), r("Changelog", "log"), r("Beta updates", "update"), r("Build kits", "kit"), r("Mod kits", "kit")),
                     new Group("Extras", r("Smooth Experience", "peanut"), r("Start screen", "play"), r("Preparing graphics notice", "hourglass"),
-                            r("Graphics driver notice", "driver"), r("Play with other apps' sound", "audio"), r("Discord Rich Presence", "link"), r("Discord token", "key"), r("Discord app ID", "key"))),
+                            r("Graphics driver notice", "driver"), r("Play with other apps' sound", "audio"), r("Discord Rich Presence", "link"), r("Discord token", "key"))),
             new Section("help", "Help", "info", "Checks for this device, the log, and answers to common questions.",
                     new Group("Checks", r("Readiness check", "check"), r("Graphics self-test", "self-test")),
                     new Group("Questions and logs", r("Questions and answers", "question"), r("Share log", "share"))),

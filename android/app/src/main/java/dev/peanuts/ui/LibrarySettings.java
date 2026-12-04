@@ -266,28 +266,7 @@ public final class LibrarySettings {
                 .show();
         }));
         card.addView(dt.view);
-        PUi.Setting da = new PUi.Setting(a, "", "Discord app ID", null)
-                .value(PeanutsPrefs.discordAppId(a).isEmpty() ? "Not set" : "Set")
-                .chevron(a);
-        da.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> {
-            android.widget.EditText et = new android.widget.EditText(a);
-            et.setHint("Paste Discord Application ID");
-            et.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
-            et.setText(PeanutsPrefs.discordAppId(a));
-            PUi.sheet(a, "Discord app ID", et)
-                .setPositiveButton("Save", (d, w) -> {
-                    String id = et.getText().toString().trim();
-                    PeanutsPrefs.discordAppId(a, id);
-                    da.value(id.isEmpty() ? "Not set" : "Set");
-                })
-                .setNeutralButton("Clear", (d, w) -> {
-                    PeanutsPrefs.discordAppId(a, "");
-                    da.value("Not set");
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
-        }));
-        card.addView(da.view);
+
         // Developer view (dev.peanuts.smooth.DevView; under Developer › Testing): the testers' toasts and the in-game menu's tool words, or neither
         devRow = new PUi.Setting(a, "", "Developer view", null)
                 .toggle(a, dev.peanuts.smooth.DevView.on(a), (b, on) -> { Feel.toggled(b, on); dev.peanuts.smooth.DevView.on(a, on); refreshRows(); });

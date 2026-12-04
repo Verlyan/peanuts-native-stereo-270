@@ -13,7 +13,8 @@ public final class DiscordPresence {
     private static final String TAG = "peanuts.rpc";
     private static final String HOST = "gateway.discord.gg";
     private static final String PATH = "/?v=10&encoding=json";
-        private static final Set<String> UPLOADED = new HashSet<>(Arrays.asList(
+    private static final String APP = "1578129113539944499";
+    private static final Set<String> UPLOADED = new HashSet<>(Arrays.asList(
         "010003f003a34000", "01001f5010dfa000", "0100453019aa8000",
         "0100535012974000", "01005ca01580e000", "01006f8002326000",
         "01007ef00011e000", "010085500130a000", "0100a00019de0000",
@@ -28,7 +29,6 @@ public final class DiscordPresence {
     public static synchronized void start(Context c, String tid, String game) {
         if (!PeanutsPrefs.discordRpc(c)) { stop(); return; }
         String tok = PeanutsPrefs.discordToken(c).trim();
-        String appId = PeanutsPrefs.discordAppId(c).trim();
         if (tok.isEmpty()) return;
         String id = tid == null ? "" : tid.trim().toLowerCase();
         String g = (game == null || game.trim().isEmpty()) ? "Nintendo Switch" : game.trim();
@@ -38,7 +38,7 @@ public final class DiscordPresence {
         curId = key;
         tStart = System.currentTimeMillis();
         active = true;
-        Thread t = new Thread(() -> loop(tok, appId, id, g, tStart), "discord-rpc");
+        Thread t = new Thread(() -> loop(tok, id, g, tStart), "discord-rpc");
         t.setDaemon(true);
         runner = t;
         t.start();
@@ -55,20 +55,18 @@ public final class DiscordPresence {
         if (t != null) t.interrupt();
     }
 
-    private static JSONObject buildPresence(String appId, String tidLower, String game, long t0) throws JSONException {
+    private static JSONObject buildPresence(String tidLower, String game, long t0) throws JSONException {
         String assetKey = UPLOADED.contains(tidLower) ? tidLower : "peanuts";
         JSONObject act = new JSONObject()
             .put("name", game)
             .put("type", 0)
+            .put("application_id", APP)
             .put("details", "via Peanuts Native")
             .put("state", "Android")
-            .put("timestamps", new JSONObject().put("start", t0));
-        if (!appId.isEmpty()) {
-            act.put("application_id", appId)
-               .put("assets", new JSONObject()
-                   .put("large_image", assetKey)
-                   .put("large_text", game));
-        }
+            .put("timestamps", new JSONObject().put("start", t0))
+            .put("assets", new JSONObject()
+                .put("large_image", assetKey)
+                .put("large_text", game));
         return new JSONObject()
             .put("since", t0)
             .put("activities", new JSONArray().put(act))
@@ -76,7 +74,7 @@ public final class DiscordPresence {
             .put("afk", false);
     }
 
-    private static void loop(String tok, String appId, String tidLower, String game, long t0) {
+    private static void loop(String tok, String tidLower, String game, long t0) {
         while (active) {
             Socket s = null; Thread hb = null;
             try {
@@ -109,7 +107,7 @@ public final class DiscordPresence {
                     .put("token", tok)
                     .put("capabilities", 16381)
                     .put("properties", pr)
-                    .put("presence", buildPresence(appId, tidLower, game, t0)));
+                    .put("presence", buildPresence(tidLower, game, t0)));
                 synchronized (lk) { send(ws, id.toString()); }
 
                 while (active) {
@@ -120,7 +118,7 @@ public final class DiscordPresence {
                     int op = p.optInt("op", -1);
                     String ev = p.optString("t", "");
                     if (op == 0 && "READY".equals(ev)) {
-                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(appId, tidLower, game, t0));
+                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(tidLower, game, t0));
                         synchronized (lk) { send(ws, pu.toString()); }
                     } else if (op == 1) {
                         JSONObject pg = new JSONObject().put("op", 1)
