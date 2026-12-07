@@ -267,6 +267,38 @@ public final class LibrarySettings {
         }));
         card.addView(dt.view);
 
+        String[] rootLabels = {
+            "KernelSU Process Priority",
+            "KernelSU GPU Floor Boost",
+            "KernelSU CPU Performance",
+            "KernelSU 45°C Thermal Cutoff"
+        };
+        boolean[] rootFlags = dev.peanuts.RootBoost.load(a);
+        for (int ri = 0; ri < rootLabels.length; ri++) {
+            final int idx = ri;
+            PUi.Setting rs = new PUi.Setting(a, "", rootLabels[idx], null)
+                    .toggle(a, rootFlags[idx], (b, on) -> {
+                        Feel.toggled(b, on);
+                        dev.peanuts.RootBoost.save(a, idx, on);
+                        if (!on && idx < 3) {
+                            dev.peanuts.RootBoost.revertSingle(idx);
+                        } else if (on && idx < 3) {
+                            new Thread(() -> {
+                                boolean ok = dev.peanuts.RootBoost.testRoot();
+                                a.runOnUiThread(() -> {
+                                    if (!ok) {
+                                        dev.peanuts.RootBoost.save(a, idx, false);
+                                        rs.toggle.setChecked(false);
+                                        android.widget.Toast.makeText(a, "KernelSU root permission denied", android.widget.Toast.LENGTH_SHORT).show();
+                                    }
+                                });
+                            }).start();
+                        }
+                    });
+            rs.view.setOnClickListener(v -> rs.toggle.toggle());
+            card.addView(rs.view);
+        }
+
         // Developer view (dev.peanuts.smooth.DevView; under Developer › Testing): the testers' toasts and the in-game menu's tool words, or neither
         devRow = new PUi.Setting(a, "", "Developer view", null)
                 .toggle(a, dev.peanuts.smooth.DevView.on(a), (b, on) -> { Feel.toggled(b, on); dev.peanuts.smooth.DevView.on(a, on); refreshRows(); });
