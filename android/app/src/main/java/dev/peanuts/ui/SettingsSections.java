@@ -92,6 +92,11 @@ public final class SettingsSections {
             new Section("help", "Help", "info", "Checks for this device, the log, and answers to common questions.",
                     new Group("Checks", r("Readiness check", "check"), r("Graphics self-test", "self-test")),
                     new Group("Questions and logs", r("Questions and answers", "question"), r("Share log", "share"))),
+            new Section("root", "KernelSU Root", "speed", "Root performance profiles and kernel governor tweaks.",
+                    new Group("Profile", r("Root profile", "speed")),
+                    new Group("Tweaks", r("Process & I/O priority", "speed"), r("Adreno GPU floor boost", "driver"),
+                            r("CPU performance governor", "settings"), r("Extreme all-core lock", "flask"),
+                            r("45°C thermal safety cutoff", "info"))),
             new Section("developer", "Developer", "developer", "For testing and for adb. Leave these as they are unless you were asked to change one.",
                     new Group("Testing", r("Advanced", "settings"), r("Tester settings", "flask"), r("ADB control (debug)", "usb"), r("Developer view", "terminal"))),
             new Section("about", "About", "peanut", "The app, the games in it and the people who made it.")));
@@ -102,7 +107,7 @@ public final class SettingsSections {
             {"graphics", "GPU driver, picture and speed"}, {"controls", "Buttons, touch controls and the controller"},
             {"screens", "Both screens, the companion, a TV, rotation, keeping the screen on"}, {"users", "Users, Miis and amiibo"},
             {"app", "Home view, theme, haptics, motion, sounds, pop-ups, the in-game panel, updates, Smooth Experience and other apps' sound"},
-            {"help", "Readiness check, self-test, log and answers"}, {"developer", "Advanced, tester settings, adb and Developer view"},
+            {"help", "Readiness check, self-test, log and answers"}, {"root", "Root profiles, CPU/GPU governors and 45°C thermal cutoff"}, {"developer", "Advanced, tester settings, adb and Developer view"},
             {"about", "The app, its games, credits, licenses and Peanuts cracked"}};
 
     /** A section's few words of what it holds; its line when there are none. Screens' on a device without a second screen speaks of one screen */

@@ -1335,7 +1335,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
                 .setPositiveButton("OK", (d, w) -> end()).setCancelable(false).show();
     }
 
-    private void end() { dev.peanuts.DiscordPresence.stop(this);
+    private void end() { dev.peanuts.DiscordPresence.stop(this); dev.peanuts.RootBoost.stop();
         ExitWatch.stopped();
         backToFrontend();
         finish();
@@ -1351,7 +1351,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
      * overlay and log loops stop, so a screen created again does not double them (two deviceAdded per pad, two route resets per change) or keep this one alive.
      * The game itself is left as it is: onStop has suspended it
      */
-    @Override protected void onDestroy() { dev.peanuts.DiscordPresence.stop(this);
+    @Override protected void onDestroy() { dev.peanuts.DiscordPresence.stop(this); dev.peanuts.RootBoost.stop();
         dev.peanuts.ui.GameControls.clear(controlsHost);   // PEANUTS: no game, no controls on the stats page (unless a newer screen of the game set its own)
         dev.peanuts.ctl.GameLink.unregister(this, peanutsCtl);   // PEANUTS
         peanutsCtl = null;
@@ -1567,7 +1567,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
     }
 
-    private void hostSetup() { dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"), rpcDriver());
+    private void hostSetup() { dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"), rpcDriver()); dev.peanuts.RootBoost.start(this);
         presentationDeadlineUpdate();   // PEANUTS: publish the initial display deadline once the host is ready
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         inputManager.registerInputDeviceListener(this, ui);
@@ -1789,7 +1789,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         pausedView.setVisibility(View.GONE);
         Native.lifecycle(5);
         if (resumedNow) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }
-        if (!paused) dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"), rpcDriver());
+        if (!paused) dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"), rpcDriver()); dev.peanuts.RootBoost.start(this);
     }
 
     /**
@@ -1864,18 +1864,18 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         rotationWatch.resume();   // PEANUTS: told again, then every turn while resumed (#811: a half turn between the landscape sides changes no configuration)
         if (routeReady) updateAudioRoute();
         if (!paused) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }   // paused: the sensors stay off
-        if (!paused) dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"), rpcDriver()); // (they would wake the host at their rate for a frozen game); unpause starts them
+        if (!paused) dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"), rpcDriver()); dev.peanuts.RootBoost.start(this); // (they would wake the host at their rate for a frozen game); unpause starts them
     }
     private boolean resumedNow;
     @Override protected void onPause() {
         runningDisplayMode.clear(this);   // PEANUTS: a background activity keeps no display request
         resumedNow = false;
         rotationWatch.pause();   // PEANUTS: #811
-        if (started) { dev.peanuts.DiscordPresence.stop(this); Native.motionStop(); if (padMotion != null) padMotion.pause(); Native.lifecycle(0); }
+        if (started) { dev.peanuts.DiscordPresence.stop(this); dev.peanuts.RootBoost.stop(); Native.motionStop(); if (padMotion != null) padMotion.pause(); Native.lifecycle(0); }
         super.onPause();
     }
     @Override protected void onStop() {
-        if (started) { if (!isChangingConfigurations()) dev.peanuts.DiscordPresence.stop(this); stopped = true; if (!isChangingConfigurations()) hostInBackground = true; Native.lifecycle(1); }
+        if (started) { if (!isChangingConfigurations()) dev.peanuts.DiscordPresence.stop(this); dev.peanuts.RootBoost.stop(); stopped = true; if (!isChangingConfigurations()) hostInBackground = true; Native.lifecycle(1); }
         if (!isChangingConfigurations()) dev.peanuts.Companion.away();   // PEANUTS: Home or another app is in front: the companion's window leaves the second display (a Presentation outlives its activity's stop)
         super.onStop();
     }

@@ -107,7 +107,12 @@ public final class SettingsHelp {
         put(m, "Play with other apps' sound", "Off, starting a game pauses music or a video, as most games do. On, they keep playing beside the game, a video in picture-in-picture too, and a phone call still pauses the game's sound. From the next game start.", "Off");
         put(m, "Discord Rich Presence", "Shows running game on Discord.", "Off");
         put(m, "Discord token", "Discord token stored on device.", "Not set");
-        // Help
+        put(m, "Root profile", "Preset root tuning levels from Off (Stock) up to Extreme (Unsafe).", "Off (Stock)");
+        put(m, "Process & I/O priority", "Sets renice -5 (-15 in Extreme) and real-time I/O priority.", "Off");
+        put(m, "Adreno GPU floor boost", "Raises Adreno GPU minimum clock floor (70% Performance, 85% Overdrive, 100% Extreme).", "Off");
+        put(m, "CPU performance governor", "Sets big/prime CPU clusters to performance governor while in-game.", "Off");
+        put(m, "Extreme all-core lock", "Unsafe: locks ALL CPU cores and 100% max GPU clock.", "Off");
+        put(m, "45°C thermal safety cutoff", "Reverts CPU/GPU clocks if battery reaches 45.0°C until cooled below 42.5°C.", "On");
         put(m, "Readiness check", "Checks whether this device can run your games: Android, memory, file access, the GPU and its driver, and each game's needs.", null);
         put(m, "Graphics self-test", "Draws a test picture for a few seconds, with no game, and says whether the GPU and its driver passed.", null);
         put(m, "Questions and answers", "Answers to common questions, and what to try when something fails. Opens the browser.", null);
