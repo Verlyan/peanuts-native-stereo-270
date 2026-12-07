@@ -1558,7 +1558,16 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
 
     // ---- The host's side of the Activity: input devices, audio focus and route, motion, lifecycle ----
-    private void hostSetup() { dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"));
+    private String rpcDriver() {
+        try {
+            GpuDriver.Info d = GpuDriver.selected(this, titleId());
+            return (d != null && d.name != null && !d.name.trim().isEmpty()) ? d.name.trim() : "System GPU";
+        } catch (Throwable t) {
+            return "System GPU";
+        }
+    }
+
+    private void hostSetup() { dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"), rpcDriver());
         presentationDeadlineUpdate();   // PEANUTS: publish the initial display deadline once the host is ready
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         inputManager.registerInputDeviceListener(this, ui);
@@ -1780,7 +1789,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         pausedView.setVisibility(View.GONE);
         Native.lifecycle(5);
         if (resumedNow) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }
-        if (!paused) dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"));
+        if (!paused) dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"), rpcDriver());
     }
 
     /**
@@ -1855,7 +1864,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         rotationWatch.resume();   // PEANUTS: told again, then every turn while resumed (#811: a half turn between the landscape sides changes no configuration)
         if (routeReady) updateAudioRoute();
         if (!paused) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }   // paused: the sensors stay off
-        if (!paused) dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name")); // (they would wake the host at their rate for a frozen game); unpause starts them
+        if (!paused) dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"), rpcDriver()); // (they would wake the host at their rate for a frozen game); unpause starts them
     }
     private boolean resumedNow;
     @Override protected void onPause() {

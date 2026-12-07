@@ -91,20 +91,39 @@ public final class DiscordPresence {
         t.start();
     }
 
-    public static synchronized void start(Context c, String tid, String game) {
+    public static synchronized void start(Context c, String tid, String game) { start(c, tid, game, null); }
+
+    public static synchronized void start(Context c, String tid, String game, String driver) {
         if (!PeanutsPrefs.discordRpc(c)) { stop(c); return; }
         String tok = PeanutsPrefs.discordToken(c).trim();
         if (tok.isEmpty()) return;
         String id = tid == null ? "" : tid.trim().toLowerCase();
         String g = (game == null || game.trim().isEmpty()) ? "Nintendo Switch" : game.trim();
-        String key = id + ":" + g;
+        String playLabel = "First session";
+        String shortHours = "";
+        try {
+            dev.peanuts.launch.PlayLedger.Entry pe = dev.peanuts.launch.PlayTime.of(c, tid);
+            long mins = (pe != null ? pe.ms : 0L) / 60000L;
+            if (mins >= 60L) {
+                String hrs = String.format(java.util.Locale.US, "%.1f", mins / 60.0);
+                playLabel = hrs + " hrs played";
+                shortHours = " (" + hrs + "h)";
+            } else if (mins > 0L) {
+                playLabel = mins + " min played";
+                shortHours = " (" + mins + "m)";
+            }
+        } catch (Throwable ignored) {}
+        final String detailsText = playLabel + " · via Peanuts Native";
+        final String stateText = ((driver == null || driver.trim().isEmpty()) ? "System GPU" : driver.trim()) + " · Android";
+        final String largeText = g + shortHours;
+        String key = id + ":" + g + ":" + stateText;
         if (active && key.equals(curId) && runner != null && runner.isAlive()) return;
         stop(c);
         setFlag(c, true);
         curId = key;
         tStart = System.currentTimeMillis();
         active = true;
-        Thread t = new Thread(() -> loop(tok, id, g, tStart), "discord-rpc");
+        Thread t = new Thread(() -> loop(tok, id, g, detailsText, stateText, largeText, tStart), "discord-rpc");
         t.setDaemon(true);
         runner = t;
         t.start();
@@ -198,17 +217,17 @@ public final class DiscordPresence {
         return FALLBACK_ASSET;
     }
 
-    private static JSONObject buildPresence(String assetKey, String game, long t0) throws JSONException {
+    private static JSONObject buildPresence(String assetKey, String game, String detailsText, String stateText, String largeText, long t0) throws JSONException {
         JSONObject act = new JSONObject()
             .put("name", game)
             .put("type", 0)
             .put("application_id", APP)
-            .put("details", "via Peanuts Native")
-            .put("state", "Android")
+            .put("details", detailsText)
+            .put("state", stateText)
             .put("timestamps", new JSONObject().put("start", t0))
             .put("assets", new JSONObject()
                 .put("large_image", assetKey)
-                .put("large_text", game));
+                .put("large_text", largeText));
         return new JSONObject()
             .put("since", t0)
             .put("activities", new JSONArray().put(act))
@@ -216,7 +235,7 @@ public final class DiscordPresence {
             .put("afk", false);
     }
 
-    private static void loop(String tok, String tidLower, String game, long t0) {
+    private static void loop(String tok, String tidLower, String game, String detailsText, String stateText, String largeText, long t0) {
         String assetKey = resolveAsset(tok, tidLower);
         while (active) {
             Socket s = null; Thread hb = null;
@@ -252,7 +271,7 @@ public final class DiscordPresence {
                     .put("token", tok)
                     .put("capabilities", 16381)
                     .put("properties", pr)
-                    .put("presence", buildPresence(assetKey, game, t0)));
+                    .put("presence", buildPresence(assetKey, game, detailsText, stateText, largeText, t0)));
                 synchronized (lk) { send(ws, id.toString()); }
 
                 while (active) {
@@ -263,7 +282,7 @@ public final class DiscordPresence {
                     int op = p.optInt("op", -1);
                     String ev = p.optString("t", "");
                     if (op == 0 && "READY".equals(ev)) {
-                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(assetKey, game, t0));
+                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(assetKey, game, detailsText, stateText, largeText, t0));
                         synchronized (lk) { send(ws, pu.toString()); }
                     } else if (op == 1) {
                         JSONObject pg = new JSONObject().put("op", 1)
