@@ -27,7 +27,10 @@ public final class RootBoost {
 
     public static final class Config {
         public boolean prio, gpu, cpu, extreme, thermal45;
-        public int profile;
+        public int profile;      // 0..5
+        public int niceVal = -5; // -5, -10, -15
+        public int gpuPct = 70;  // 50, 70, 85, 100
+        public int tempCut = 45; // 42, 45, 48
     }
 
     public static Config loadConfig(Context c) {
@@ -45,16 +48,25 @@ public final class RootBoost {
                 cfg.thermal45 = "1".equals(p[4].trim());
                 cfg.profile = Integer.parseInt(p[5].trim());
             }
+            if (p.length >= 9) {
+                cfg.niceVal = Integer.parseInt(p[6].trim());
+                cfg.gpuPct = Integer.parseInt(p[7].trim());
+                cfg.tempCut = Integer.parseInt(p[8].trim());
+            } else {
+                cfg.niceVal = cfg.extreme ? -15 : -5;
+                cfg.gpuPct = cfg.extreme ? 100 : (cfg.profile == 3 ? 85 : 70);
+                cfg.tempCut = 45;
+            }
         } catch (Exception ignored) {}
         return cfg;
     }
 
     private static int detectProfile(Config c) {
-        if (!c.prio && !c.gpu && !c.cpu && !c.extreme && c.thermal45) return 0;
-        if (c.prio && !c.gpu && !c.cpu && !c.extreme && c.thermal45) return 1;
-        if (c.prio && c.gpu && !c.cpu && !c.extreme && c.thermal45) return 2;
-        if (c.prio && c.gpu && c.cpu && !c.extreme && c.thermal45) return 3;
-        if (c.prio && c.gpu && c.cpu && c.extreme && !c.thermal45) return 4;
+        if (!c.prio && !c.gpu && !c.cpu && !c.extreme && c.thermal45 && c.tempCut == 45) return 0;
+        if (c.prio && !c.gpu && !c.cpu && !c.extreme && c.thermal45 && c.niceVal == -5 && c.tempCut == 45) return 1;
+        if (c.prio && c.gpu && !c.cpu && !c.extreme && c.thermal45 && c.niceVal == -5 && c.gpuPct == 70 && c.tempCut == 45) return 2;
+        if (c.prio && c.gpu && c.cpu && !c.extreme && c.thermal45 && c.niceVal == -5 && c.gpuPct == 85 && c.tempCut == 45) return 3;
+        if (c.prio && c.gpu && c.cpu && c.extreme && !c.thermal45 && c.niceVal == -15 && c.gpuPct == 100) return 4;
         return 5;
     }
 
@@ -62,7 +74,8 @@ public final class RootBoost {
         try {
             String out = (cfg.prio ? "1" : "0") + "," + (cfg.gpu ? "1" : "0") + "," +
                          (cfg.cpu ? "1" : "0") + "," + (cfg.extreme ? "1" : "0") + "," +
-                         (cfg.thermal45 ? "1" : "0") + "," + cfg.profile;
+                         (cfg.thermal45 ? "1" : "0") + "," + cfg.profile + "," +
+                         cfg.niceVal + "," + cfg.gpuPct + "," + cfg.tempCut;
             Files.write(cfgFile(c).toPath(), out.getBytes(StandardCharsets.UTF_8));
         } catch (Exception ignored) {}
     }
@@ -72,9 +85,10 @@ public final class RootBoost {
         cfg.profile = idx;
         if (idx == 0) { cfg.thermal45 = true; }
         else if (idx == 1) { cfg.prio = true; cfg.thermal45 = true; }
-        else if (idx == 2) { cfg.prio = true; cfg.gpu = true; cfg.thermal45 = true; }
-        else if (idx == 3) { cfg.prio = true; cfg.gpu = true; cfg.cpu = true; cfg.thermal45 = true; }
-        else if (idx == 4) { cfg.prio = true; cfg.gpu = true; cfg.cpu = true; cfg.extreme = true; }
+        else if (idx == 2) { cfg.prio = true; cfg.gpu = true; cfg.gpuPct = 70; cfg.thermal45 = true; }
+        else if (idx == 3) { cfg.prio = true; cfg.gpu = true; cfg.gpuPct = 85; cfg.cpu = true; cfg.thermal45 = true; }
+        else if (idx == 4) { cfg.prio = true; cfg.niceVal = -15; cfg.gpu = true; cfg.gpuPct = 100; cfg.cpu = true; cfg.extreme = true; }
+        else if (idx == 5) { cfg = loadConfig(c); cfg.profile = 5; }
         saveConfig(c, cfg);
         if (idx == 0) stop();
     }
@@ -86,11 +100,20 @@ public final class RootBoost {
         else if (idx == 2) cfg.cpu = val;
         else if (idx == 3) {
             cfg.extreme = val;
-            if (val) { cfg.prio = true; cfg.gpu = true; cfg.cpu = true; }
+            if (val) { cfg.prio = true; cfg.gpu = true; cfg.cpu = true; cfg.gpuPct = 100; cfg.niceVal = -15; }
         } else if (idx == 4) cfg.thermal45 = val;
         cfg.profile = detectProfile(cfg);
         saveConfig(c, cfg);
         if (!val) revertSingle(idx);
+    }
+
+    public static void setCustomParams(Context c, int niceVal, int gpuPct, int tempCut) {
+        Config cfg = loadConfig(c);
+        cfg.niceVal = niceVal;
+        cfg.gpuPct = gpuPct;
+        cfg.tempCut = tempCut;
+        cfg.profile = detectProfile(cfg);
+        saveConfig(c, cfg);
     }
 
     public static boolean testRoot() {
@@ -132,10 +155,11 @@ public final class RootBoost {
                         continue;
                     }
                     float tempC = batteryTempC(appCtx);
-                    if (!throttled && tempC >= 45.0f) {
+                    float limit = (float) cur.tempCut;
+                    if (!throttled && tempC >= limit) {
                         throttled = true;
                         execSu(restoreScript());
-                    } else if (throttled && tempC <= 42.5f) {
+                    } else if (throttled && tempC <= (limit - 2.5f)) {
                         throttled = false;
                         applyBoost(pid, cur, false);
                     }
@@ -176,11 +200,11 @@ public final class RootBoost {
     private static void applyBoost(int pid, Config cfg, boolean watchdog) {
         StringBuilder sh = new StringBuilder();
         if (cfg.prio || cfg.extreme) {
-            sh.append("renice -n ").append(cfg.extreme ? -15 : -5).append(" -p ").append(pid).append(" 2>/dev/null; ");
+            sh.append("renice -n ").append(cfg.niceVal).append(" -p ").append(pid).append(" 2>/dev/null; ");
             sh.append("ionice -c 1 -n 0 -p ").append(pid).append(" 2>/dev/null; ");
         }
         if (cfg.gpu || cfg.extreme) {
-            int pct = cfg.extreme ? 100 : (cfg.profile == 3 ? 85 : 70);
+            int pct = cfg.gpuPct;
             sh.append("KGSL=/sys/class/kgsl/kgsl-3d0/devfreq; if [ -d \"$KGSL\" ]; then ")
               .append("[ ! -f \"$KGSL/.peanuts_min\" ] && cat \"$KGSL/min_freq\" > \"$KGSL/.peanuts_min\" 2>/dev/null; ")
               .append("MAX=$(cat \"$KGSL/max_freq\" 2>/dev/null); if [ -n \"$MAX\" ]; then ")
