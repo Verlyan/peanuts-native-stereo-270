@@ -163,8 +163,42 @@ public final class DiscordPresence {
         if (t != null) t.interrupt();
     }
 
-    private static JSONObject buildPresence(String tidLower, String game, long t0) throws JSONException {
-        String assetKey = ASSETS.containsKey(tidLower) ? ASSETS.get(tidLower) : FALLBACK_ASSET;
+    private static String resolveAsset(String tok, String tidLower) {
+        if (tidLower.length() != 16) return FALLBACK_ASSET;
+        String cached = ASSETS.get(tidLower);
+        if (cached != null) return cached;
+        try {
+            String api = "https://discord.com" + APP + "/assets";
+            HttpsURLConnection c = (HttpsURLConnection) new URL(api).openConnection();
+            c.setConnectTimeout(5000);
+            c.setReadTimeout(5000);
+            c.setRequestProperty("Authorization", tok);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0");
+            if (c.getResponseCode() == 200) {
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                try (InputStream i = c.getInputStream()) {
+                    byte[] buf = new byte[1024]; int n;
+                    while ((n = i.read(buf)) > 0) b.write(buf, 0, n);
+                }
+                JSONArray arr = new JSONArray(b.toString("UTF-8"));
+                for (int k = 0; k < arr.length(); k++) {
+                    JSONObject o = arr.getJSONObject(k);
+                    String name = o.optString("name", "").toLowerCase();
+                    String id = o.optString("id", "");
+                    if (name.length() == 16 && !id.isEmpty()) {
+                        ASSETS.put(name, id);
+                    }
+                }
+                String resolved = ASSETS.get(tidLower);
+                if (resolved != null) return resolved;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "resolveAsset err: " + e.getMessage());
+        }
+        return FALLBACK_ASSET;
+    }
+
+    private static JSONObject buildPresence(String assetKey, String game, long t0) throws JSONException {
         JSONObject act = new JSONObject()
             .put("name", game)
             .put("type", 0)
@@ -183,6 +217,7 @@ public final class DiscordPresence {
     }
 
     private static void loop(String tok, String tidLower, String game, long t0) {
+        String assetKey = resolveAsset(tok, tidLower);
         while (active) {
             Socket s = null; Thread hb = null;
             try {
@@ -217,7 +252,7 @@ public final class DiscordPresence {
                     .put("token", tok)
                     .put("capabilities", 16381)
                     .put("properties", pr)
-                    .put("presence", buildPresence(tidLower, game, t0)));
+                    .put("presence", buildPresence(assetKey, game, t0)));
                 synchronized (lk) { send(ws, id.toString()); }
 
                 while (active) {
@@ -228,7 +263,7 @@ public final class DiscordPresence {
                     int op = p.optInt("op", -1);
                     String ev = p.optString("t", "");
                     if (op == 0 && "READY".equals(ev)) {
-                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(tidLower, game, t0));
+                        JSONObject pu = new JSONObject().put("op", 3).put("d", buildPresence(assetKey, game, t0));
                         synchronized (lk) { send(ws, pu.toString()); }
                     } else if (op == 1) {
                         JSONObject pg = new JSONObject().put("op", 1)
