@@ -288,7 +288,7 @@ public final class LibrarySettings {
                                 a.runOnUiThread(() -> {
                                     if (!ok) {
                                         dev.peanuts.RootBoost.save(a, idx, false);
-                                        rs.toggle.setChecked(false);
+                                        b.setChecked(false);
                                         android.widget.Toast.makeText(a, "KernelSU root permission denied", android.widget.Toast.LENGTH_SHORT).show();
                                     }
                                 });
