@@ -800,7 +800,7 @@ public final class GamePage {
                 LinearLayout rCard = PUi.card(a);
                 PUi.add(body, rCard, 12);
                 int curOv = dev.peanuts.RootBoost.loadGameProfile(a, f.titleId);
-                PUi.Setting rRow = new PUi.Setting(a, "terminal", "KernelSU Root profile", null)
+                PUi.Setting rRow = new PUi.Setting(a, "settings", "KernelSU Root profile", null)
                         .value(curOv < 0 ? "Default (Follows Settings)" : dev.peanuts.RootBoost.PROFILE_NAMES[curOv])
                         .chevron(a);
                 rRow.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> {
