@@ -1567,7 +1567,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         }
     }
 
-    private void hostSetup() { dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"), rpcDriver()); dev.peanuts.RootBoost.start(this);
+    private void hostSetup() { dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"), rpcDriver()); dev.peanuts.RootBoost.start(this, titleId());
         presentationDeadlineUpdate();   // PEANUTS: publish the initial display deadline once the host is ready
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
         inputManager.registerInputDeviceListener(this, ui);

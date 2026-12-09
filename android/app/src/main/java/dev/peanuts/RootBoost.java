@@ -134,8 +134,58 @@ public final class RootBoost {
         }
     }
 
-    public static synchronized void start(Context c) {
-        Config cfg = loadConfig(c);
+    private static File gameFile(Context c, String tid) {
+        String clean = (tid == null || tid.trim().isEmpty()) ? "none" : tid.trim().toLowerCase();
+        return new File(c.getApplicationContext().getFilesDir(), "peanuts_root_" + clean + ".txt");
+    }
+
+    public static int loadGameProfile(Context c, String tid) {
+        File f = gameFile(c, tid);
+        if (!f.isFile()) return -1; // -1 = Default (Global)
+        try {
+            return Integer.parseInt(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim());
+        } catch (Exception e) { return -1; }
+    }
+
+    public static void saveGameProfile(Context c, String tid, int profileIdx) {
+        File f = gameFile(c, tid);
+        try {
+            if (profileIdx < 0) { if (f.exists()) f.delete(); }
+            else Files.write(f.toPath(), String.valueOf(profileIdx).getBytes(StandardCharsets.UTF_8));
+        } catch (Exception ignored) {}
+    }
+
+    public static Config effectiveConfig(Context c, String tid) {
+        int ov = loadGameProfile(c, tid);
+        if (ov < 0) return loadConfig(c);
+        Config cfg = new Config();
+        cfg.profile = ov;
+        if (ov == 0) { cfg.thermal45 = true; }
+        else if (ov == 1) { cfg.prio = true; cfg.thermal45 = true; }
+        else if (ov == 2) { cfg.prio = true; cfg.gpu = true; cfg.gpuPct = 70; cfg.thermal45 = true; }
+        else if (ov == 3) { cfg.prio = true; cfg.gpu = true; cfg.gpuPct = 85; cfg.cpu = true; cfg.thermal45 = true; }
+        else if (ov == 4) { cfg.prio = true; cfg.niceVal = -15; cfg.gpu = true; cfg.gpuPct = 100; cfg.cpu = true; cfg.extreme = true; }
+        else { cfg = loadConfig(c); }
+        return cfg;
+    }
+
+    public static boolean isThrottled() { return throttled; }
+
+    public static String liveGpuClk() {
+        try {
+            File f = new File("/sys/class/kgsl/kgsl-3d0/gpuclk");
+            if (f.canRead()) {
+                long hz = Long.parseLong(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim());
+                if (hz > 0) return (hz / 1000000L) + "MHz";
+            }
+        } catch (Exception ignored) {}
+        return null;
+    }
+
+    public static synchronized void start(Context c) { start(c, null); }
+
+    public static synchronized void start(Context c, String tid) {
+        Config cfg = effectiveConfig(c, tid);
         if (!cfg.prio && !cfg.gpu && !cfg.cpu && !cfg.extreme) { stop(); return; }
         stop();
         running = true;
@@ -149,7 +199,7 @@ public final class RootBoost {
                 try {
                     Thread.sleep(5000);
                     if (!running) break;
-                    Config cur = loadConfig(appCtx);
+                    Config cur = effectiveConfig(appCtx, tid);
                     if (!cur.thermal45) {
                         if (throttled) { throttled = false; applyBoost(pid, cur, false); }
                         continue;

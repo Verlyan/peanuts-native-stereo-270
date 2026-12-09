@@ -795,9 +795,49 @@ public final class GamePage {
             case GameAreas.HELP:
                 if (f.scanned && f.sheet != null) { f.sheet.helpArea(body); return; }
                 break;
-            case GameAreas.OPTIONS:
+            case GameAreas.OPTIONS: {
                 GamePictures.rows(a, body, f.titleId, f.again);   // Cover and Banner, at the top
+                LinearLayout rCard = PUi.card(a);
+                PUi.add(body, rCard, 12);
+                int curOv = dev.peanuts.RootBoost.loadGameProfile(a, f.titleId);
+                PUi.Setting rRow = new PUi.Setting(a, "terminal", "KernelSU Root profile", null)
+                        .value(curOv < 0 ? "Default (Follows Settings)" : dev.peanuts.RootBoost.PROFILE_NAMES[curOv])
+                        .chevron(a);
+                rRow.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> {
+                    String[] items = {
+                        "Default — Follow Settings › KernelSU Root",
+                        "Off (Stock) — Default clocks & scheduling",
+                        "Balanced (Safe) — Priority (-5) + 45°C cutoff",
+                        "Performance — Priority + 70% GPU floor",
+                        "Overdrive — Priority + 85% GPU + Prime CPU",
+                        "Extreme (Unsafe) — 100% GPU + All CPUs + No cutoff"
+                    };
+                    int sel = dev.peanuts.RootBoost.loadGameProfile(a, f.titleId) + 1;
+                    new android.app.AlertDialog.Builder(a).setTitle("KernelSU Root profile")
+                        .setSingleChoiceItems(items, Math.max(0, sel), (dlg, w) -> {
+                            dlg.dismiss();
+                            int chosen = w - 1;
+                            if (chosen > 0) {
+                                new Thread(() -> {
+                                    boolean ok = dev.peanuts.RootBoost.testRoot();
+                                    a.runOnUiThread(() -> {
+                                        if (ok) {
+                                            dev.peanuts.RootBoost.saveGameProfile(a, f.titleId, chosen);
+                                            rRow.value(dev.peanuts.RootBoost.PROFILE_NAMES[chosen]);
+                                        } else {
+                                            android.widget.Toast.makeText(a, "KernelSU root denied", android.widget.Toast.LENGTH_SHORT).show();
+                                        }
+                                    });
+                                }).start();
+                            } else {
+                                dev.peanuts.RootBoost.saveGameProfile(a, f.titleId, chosen);
+                                rRow.value(chosen < 0 ? "Default (Follows Settings)" : dev.peanuts.RootBoost.PROFILE_NAMES[chosen]);
+                            }
+                        }).setNegativeButton("Cancel", null).show();
+                }));
+                rCard.addView(rRow.view);
                 break;
+            }
             default:
                 break;
         }

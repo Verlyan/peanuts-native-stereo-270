@@ -152,6 +152,13 @@ public final class Hud {
         }
         String drv = driver;
         if (item(c, "driver") && drv != null) rows.add(new Row("DRV", drv));
+        String gClk = dev.peanuts.RootBoost.liveGpuClk();
+        if (item(c, "gpu") && gClk != null) {
+            boolean thr = dev.peanuts.RootBoost.isThrottled();
+            Row cr = new Row("CLK", thr ? (gClk + " (THR)") : gClk);
+            if (thr) cr.color = warn(2);
+            rows.add(cr);
+        }
         boolean hasGraph = false;
         for (Row r : rows) hasGraph |= r.hist != null;
         if (!hasGraph) graphOff();   // no bars in this block: the host paints none
