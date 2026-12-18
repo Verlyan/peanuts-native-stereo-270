@@ -63,7 +63,7 @@ jobs:
           ./gradlew \
             -PnxPackStage=/tmp/nxwork/stage \
             -PnxApp=peanuts \
-            -PnxAppId=peanutsdev \
+            -PnxAppId=peanutslegacy \
             -PnxKits=remote \
             -PnxVersion=$(tr -d '[:space:]' < ../../peanuts/VERSION) \
             -PnxVersionCode=${{ github.run_number }} \
