@@ -493,7 +493,7 @@ public final class ControllersActivity extends Activity implements InputManager.
         PUi.Setting r = new PUi.Setting(this, "", "Rumble in games", null);
         r.view.removeViewAt(0);
         r.toggle(this, ControllersBridge.rumble(this), (b, on) -> { ControllersBridge.rumble(this, on); Feel.toggled(b, on); }).value("For every controller, and the phone without one. A game can turn it off for itself.");
-        all.addView(r.view);
+        all.addView(r.view); PUi.Setting sw = new PUi.Setting(this, "", "Swap stereo channels", null); sw.view.removeViewAt(0); sw.toggle(this, ControllersBridge.swapStereo(this), (b, on) -> { ControllersBridge.swapStereo(this, on); Feel.toggled(b, on); }).value("Always swap Left and Right channels (Off = Auto)"); all.addView(sw.view);
         // the mapping every game starts from (DM_PAD_MAP), under each controller's own buttons: one saved before stays visible and can be reset
         all.addView(item("Button mapping for every game", ControllersBridge.ownPadMap(this) ? "Custom. Each controller's own buttons go over it" : "Default. Each controller's own buttons go over it",
                 v -> ControllersBridge.editPadMap(this, this::render)));

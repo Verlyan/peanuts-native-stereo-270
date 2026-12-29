@@ -9,6 +9,11 @@ typedef struct aa_out *au_t; typedef int32_t au_status_t;   // an AAudio stream 
 #include <stdatomic.h>
 #include <unistd.h>
 
+static _Atomic int g_rotation; static _Atomic bool g_builtin_speaker, g_swap_override, g_swap;
+static void audio_swap_update(void) { int r = atomic_load(&g_rotation); bool s = atomic_load(&g_swap_override) || ((r == 3 || r == 2) && atomic_load(&g_builtin_speaker)); atomic_store(&g_swap, s); }
+void nxhost_audio_set_rotation(int r) { atomic_store(&g_rotation, r); audio_swap_update(); }
+__attribute__((visibility("default"))) void nxhost_audio_set_builtin_speaker(bool on) { atomic_store(&g_builtin_speaker, on); audio_swap_update(); }
+__attribute__((visibility("default"))) void nxhost_audio_set_swap_override(bool on) { atomic_store(&g_swap_override, on); audio_swap_update(); }
 enum { FMT_PCM16 = 2, STATE_STARTED = 0, STATE_STOPPED = 1, RATE = 48000, AO_MAXCH = 8 };   // AO_MAXCH: the most channels an AudioOut takes (the silent sink's scratch holds that many)
 enum { BK_NONE, BK_AU, BK_NULL };   // what is consuming an output's queue right now (aout.backend)
 
@@ -134,7 +139,7 @@ static uint64_t pull_x(aout *a, uint8_t *dst, uint64_t n, int pad) {   // pad 0 
 static void pull(aout *a, uint8_t *dst, uint64_t n) { pull_x(a, dst, n, 1); }
 static int device_channels(const aout *a) { return a->ch == 6 ? 2 : a->ch; }
 static uint64_t pull_device_x(aout *a, uint8_t *dst, uint64_t bytes, int pad) {   // pad as pull_x; returns the device bytes made (whole frames)
-    if (a->ch != 6) return pull_x(a, dst, bytes, pad);
+    if (a->ch != 6) { uint64_t n = pull_x(a, dst, bytes, pad); if (atomic_load(&g_swap)) { int16_t *s = (int16_t *)dst; for (uint64_t i = 0; i + 1 < n / 2; i += 2) { int16_t t = s[i]; s[i] = s[i + 1]; s[i + 1] = t; } } return n; }
     enum { BLOCK = 128, CF = 32768, CC = 23167, CL = 8224, CB = 23167 };
     int16_t scratch[BLOCK * 6], *out = (int16_t *)dst;
     uint64_t frames = bytes / (2 * sizeof *out), done = 0;
@@ -146,7 +151,7 @@ static uint64_t pull_device_x(aout *a, uint8_t *dst, uint64_t bytes, int pad) { 
             const int16_t *p = scratch + 6 * i;
             int64_t c = (int64_t)p[2] * CC + (int64_t)p[3] * CL;
             int64_t l = ((int64_t)p[0] * CF + c + (int64_t)p[4] * CB) >> 15;
-            int64_t r = ((int64_t)p[1] * CF + c + (int64_t)p[5] * CB) >> 15;
+            int64_t r = ((int64_t)p[1] * CF + c + (int64_t)p[5] * CB) >> 15; if (atomic_load(&g_swap)) { int64_t t = l; l = r; r = t; }
             *out++ = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
             *out++ = (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
         }

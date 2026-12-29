@@ -13,6 +13,8 @@ public final class ControllersBridge {
     /** Rumble in every game (a game can still turn it off for itself) */
     public static boolean rumble(Context c) { return Prefs.rumble(c); }
     public static void rumble(Context c, boolean on) { Prefs.rumbleDefault(c, on); }
+    public static boolean swapStereo(Context c) { return Prefs.swapStereo(c); }
+    public static void swapStereo(Context c, boolean on) { Prefs.swapStereoDefault(c, on); }
 
     /** The Button mapping a controller's own buttons go over (DM_PAD_MAP's form): the game's own, else (titleId null) Settings' */
     public static String padMap(Context c, String titleId) { return titleId == null ? Prefs.padMap(c) : Prefs.padMap(c, titleId); }

@@ -32,7 +32,10 @@ static inline int dm_host_thread_join(pthread_t thread, void **result) {
 // takes g_map_lock); while a thread held stderr's lock across it, a thread that held that lock and logged waited for stderr, and each waited for the other (#2314)
 #define LOG(fmt, ...) ((void)fprintf(stderr, "[dm] " fmt "\n", ##__VA_ARGS__))
 #define die(...) do { LOG("FATAL " __VA_ARGS__); abort(); } while (0)
-#include "plat/plat.h"   // the services whose system interface differs between Apple and Android (time, thread slots, thread suspension, memory copies, ...)
+#include "plat/plat.h"
+#include <stdbool.h>
+#include <stdbool.h>
+#include <stdbool.h>   // the services whose system interface differs between Apple and Android (time, thread slots, thread suspension, memory copies, ...)
 
 typedef struct { uint32_t st_name; uint8_t st_info, st_other; uint16_t st_shndx; uint64_t st_value, st_size; } Elf64_Sym;
 typedef struct { int64_t d_tag; union { uint64_t d_val, d_ptr; } d_un; } Elf64_Dyn;
@@ -247,4 +250,13 @@ void dm_gfx_enter(void); void dm_gfx_leave(void);   // nvn_present.c: the gate d
 void dm_gfx_shot_at(long k, const char *path);
 void dm_shot_written(const char *path, int ok);   // The graphics side finished writing a screenshot to disk (diag.c: DM_TICK_HOLD=E:SHOT unfreezes on this)
 void diag_flush_repeats(int try_only);   // #976, prints the game log's pending "(last message repeated N times)" (hle_sdk16.c; crash.c holds a weak no-op for builds without it); try_only: skip if its lock is held
-void dm_host_shutdown(const char *why);   // Graceful exit (crash.c): stop background threads and audio, drain graphics, then _exit(0); used by SIGTERM and the iOS App termination callback   // graphics side: screenshot of the k-th frame after the current presented frame (nvn_mtl.m)
+void dm_host_shutdown(const char *why);
+
+void nxhost_audio_set_rotation(int rotation);
+void nxhost_audio_set_builtin_speaker(bool on);
+
+void nxhost_audio_set_rotation(int rotation);
+void nxhost_audio_set_builtin_speaker(bool on);
+
+void nxhost_audio_set_rotation(int rotation);
+void nxhost_audio_set_builtin_speaker(bool on);   // Graceful exit (crash.c): stop background threads and audio, drain graphics, then _exit(0); used by SIGTERM and the iOS App termination callback   // graphics side: screenshot of the k-th frame after the current presented frame (nvn_mtl.m)
