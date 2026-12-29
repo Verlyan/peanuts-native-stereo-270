@@ -1,0 +1,39 @@
+name: Build Test APK
+on:
+  workflow_dispatch:
+  push:
+    branches: ['*']
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y zsh cmake ninja-build perl curl
+          python3 -m pip install fonttools
+          rustup target add aarch64-linux-android
+      - uses: actions/setup-java@v4
+        with: { distribution: 'temurin', java-version: '21' }
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: '10.0.x' }
+      - uses: android-actions/setup-android@v3
+        with: { packages: 'ndk;28.2.13676358 build-tools;35.0.0 platforms;android-36' }
+      - name: Configure SDK/NDK & Keystore
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > app/local.properties
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> $GITHUB_ENV
+          mkdir -p ~/.android
+          echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | tr -d '\n\r ' | base64 -d > ~/.android/debug.keystore
+      - name: Build packer stage
+        run: |
+          chmod +x packer/android/build.sh scripts/ondevice-stage.sh engine/peanuts/pack_worker/build.sh
+          ./scripts/ondevice-stage.sh /tmp/nxwork
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build APK
+        working-directory: app
+        run: |
+          chmod +x gradlew
+          ./gradlew -PnxPackStage=/tmp/nxwork/stage -PnxApp=peanuts -PnxAppId=peanutsdev -PnxKits=remote -PnxVersion=$(tr -d '[:space:]' < ../VERSION) -PnxVersionCode=${{ github.run_number }} apk
+      - uses: actions/upload-artifact@v4
+        with: { name: 'peanuts-native-dev-apk-${{ github.run_number }}', path: 'app/out/*.apk' }
