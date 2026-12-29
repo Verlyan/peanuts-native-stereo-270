@@ -93,10 +93,11 @@ public final class SettingsSections {
                     new Group("Updates", r("App update", "download"), r("Check for updates", "update"), r("Changelog", "log"), r("Beta updates", "update"), r("Mod kits", "kit")),
                     new Group("Account", r("peanuts-native.dev", "user"), r("My reports", "list"), r("Report updates", "update")),
                     new Group("Extras", r("Smooth Experience", "peanut"), r("Start screen", "play"), r("Preparing graphics notice", "hourglass"),
-                            r("Graphics driver notice", "driver"), r("Play with other apps' sound", "audio"))),
+                            r("Graphics driver notice", "driver"), r("Play with other apps' sound", "audio"), r("Discord Rich Presence", "link"), r("Discord token", "key"))),
             new Section("help", "Help", "info", "Checks for this device, the log, and answers to common questions.",
                     new Group("Checks", r("Readiness check", "check"), r("Graphics self-test", "self-test")),
                     new Group("Questions and logs", r("Questions and answers", "question"), r("Share log", "share"), r("Send log", "share"))),
+            new Section("root", "KernelSU Root", "terminal", "Root performance profiles and kernel governor tweaks.", new Group("Profile", r("Root profile", "gauge")), new Group("Tweaks", r("Process & I/O priority", "layers"), r("Adreno GPU floor boost", "driver"), r("CPU performance governor", "settings"), r("Extreme all-core lock", "flask"), r("Thermal safety cutoff", "info")), new Group("Custom values", r("Priority level (renice)", "layers"), r("GPU floor target", "driver"), r("Thermal cutoff limit", "info"))),
             new Section("developer", "Developer", "developer", "For testing and for adb. Leave these as they are unless you were asked to change one.",
                     new Group("Testing", r("Advanced", "settings"), r("Tester settings", "flask"), r("ADB control (debug)", "usb"), r("Developer view", "terminal"))),
             new Section("about", "About", "peanut", "The app, the games in it and the people who made it.")));

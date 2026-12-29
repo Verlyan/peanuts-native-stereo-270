@@ -540,4 +540,9 @@ public final class PeanutsPrefs {
         if (v == null || v.isEmpty()) e.remove(k); else e.putString(k, v);
         e.apply();
     }
+
+    public static boolean discordRpc(Context c) { return new java.io.File(c.getApplicationContext().getFilesDir(), "peanuts_discord.txt").isFile(); }
+    public static void discordRpc(Context c, boolean on) { java.io.File f = new java.io.File(c.getApplicationContext().getFilesDir(), "peanuts_discord.txt"); try { if (on) f.createNewFile(); else f.delete(); } catch (Exception ignored) {} }
+    public static String discordToken(Context c) { java.io.File f = new java.io.File(c.getApplicationContext().getFilesDir(), "peanuts_discord.txt"); if (!f.isFile()) return ""; try { return new String(java.nio.file.Files.readAllBytes(f.toPath()), java.nio.charset.StandardCharsets.UTF_8).trim(); } catch (Exception e) { return ""; } }
+    public static void discordToken(Context c, String tok) { java.io.File f = new java.io.File(c.getApplicationContext().getFilesDir(), "peanuts_discord.txt"); try { java.nio.file.Files.write(f.toPath(), (tok == null ? "" : tok.trim()).getBytes(java.nio.charset.StandardCharsets.UTF_8)); } catch (Exception ignored) {} }
 }

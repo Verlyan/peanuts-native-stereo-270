@@ -184,7 +184,7 @@ public final class Hud {
                     FrameStats.ramLevel(memTotal - memAvail, memTotal, memLow)));
         }
         String drv = driver;
-        if (has.test("driver") && drv != null) { Row r = new Row(2, "", drv); r.color = GREY; rows.add(r); }   // a centred caption (RowSpan), not counted in the width
+        String gClk = dev.peanuts.RootBoost.liveGpuClk(); if (has.test("gpu") && gClk != null) { boolean thr = dev.peanuts.RootBoost.isThrottled(); rows.add(row(0, "CLK", thr ? (gClk + " (THR)") : gClk, -1, thr ? 2 : 0)); } if (has.test("driver") && drv != null) { Row r = new Row(2, "", drv); r.color = GREY; rows.add(r); }   // a centred caption (RowSpan), not counted in the width
         boolean hasGraph = false;
         for (Row r : rows) hasGraph |= r.hist != null;
         if (!hasGraph) graphOff();   // no bars in this block: the host paints none

@@ -239,6 +239,159 @@ public final class LibrarySettings {
                 });
         mixAudioRow.view.setOnClickListener(v -> mixAudioRow.toggle.toggle());
         card.addView(mixAudioRow.view);
+        PUi.Setting dr = new PUi.Setting(a, "", "Discord Rich Presence", null)
+                .toggle(a, PeanutsPrefs.discordRpc(a),
+                (b, on) -> {
+                    Feel.toggled(b, on);
+                    PeanutsPrefs.discordRpc(a, on);
+                });
+        dr.view.setOnClickListener(
+                v -> dr.toggle.toggle());
+        card.addView(dr.view);
+        PUi.Setting dt = new PUi.Setting(a, "", "Discord token", null)
+                .value(PeanutsPrefs.discordToken(a)
+                    .isEmpty() ? "Not set" : "Set")
+                .chevron(a);
+        dt.view.setOnClickListener(
+                Haptics.on(Haptics.Word.TICK, v -> {
+            android.widget.EditText et =
+                new android.widget.EditText(a);
+            et.setHint("Paste Discord token");
+            et.setInputType(
+                android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType
+                    .TYPE_TEXT_VARIATION_PASSWORD);
+            et.setText(PeanutsPrefs.discordToken(a));
+            PUi.sheet(a, "Discord token", et)
+                .setPositiveButton("Save", (d, w) -> {
+                    String t =
+                        et.getText().toString().trim();
+                    PeanutsPrefs.discordToken(a, t);
+                    dt.value(t.isEmpty()
+                        ? "Not set" : "Set");
+                })
+                .setNeutralButton("Clear", (d, w) -> {
+                    PeanutsPrefs.discordToken(a, "");
+                    dt.value("Not set");
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+        }));
+        card.addView(dt.view);
+
+        final dev.peanuts.RootBoost.Config rCfg = dev.peanuts.RootBoost.loadConfig(a);
+        final PUi.Setting[] rTog = new PUi.Setting[5];
+        final PUi.Setting rProf = new PUi.Setting(a, "", "Root profile", null)
+                .value(dev.peanuts.RootBoost.PROFILE_NAMES[rCfg.profile]).chevron(a);
+        final PUi.Setting rNiceRow = new PUi.Setting(a, "", "Priority level (renice)", null).chevron(a);
+        final PUi.Setting rGpuRow = new PUi.Setting(a, "", "GPU floor target", null).chevron(a);
+        final PUi.Setting rTempRow = new PUi.Setting(a, "", "Thermal cutoff limit", null).chevron(a);
+
+        final Runnable syncUi = () -> {
+            dev.peanuts.RootBoost.Config c = dev.peanuts.RootBoost.loadConfig(a);
+            rProf.value(dev.peanuts.RootBoost.PROFILE_NAMES[c.profile]);
+            rNiceRow.value("renice " + c.niceVal + " · real-time I/O");
+            rGpuRow.value(c.gpuPct + "% of max Adreno GPU clock");
+            rTempRow.value(c.tempCut + ".0°C (re-enables at " + (c.tempCut - 2.5f) + "°C)");
+            boolean[] v = {c.prio, c.gpu, c.cpu, c.extreme, c.thermal45};
+            for (int k = 0; k < 5; k++) if (rTog[k] != null && rTog[k].toggle.isChecked() != v[k]) rTog[k].toggle.setChecked(v[k]);
+        };
+
+        rProf.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> {
+            String[] items = {
+                "Off (Stock) — Default clocks & scheduling",
+                "Balanced (Safe) — Priority (-5) + 45°C cutoff",
+                "Performance — Priority + 70% GPU floor + 45°C cutoff",
+                "Overdrive — Priority + 85% GPU + Prime CPU + 45°C cutoff",
+                "Extreme (Unsafe) — 100% GPU + All CPUs + No cutoff",
+                "Custom — Use your custom values below"
+            };
+            int cur = dev.peanuts.RootBoost.loadConfig(a).profile;
+            new android.app.AlertDialog.Builder(a).setTitle("Root profile")
+                .setSingleChoiceItems(items, cur, (dlg, w) -> {
+                    dlg.dismiss();
+                    Runnable apply = () -> new Thread(() -> {
+                        boolean ok = (w == 0) || dev.peanuts.RootBoost.testRoot();
+                        a.runOnUiThread(() -> {
+                            if (ok) { dev.peanuts.RootBoost.applyProfile(a, w); syncUi.run(); }
+                            else android.widget.Toast.makeText(a, "KernelSU root denied", android.widget.Toast.LENGTH_SHORT).show();
+                        });
+                    }).start();
+                    if (w == 4) {
+                        new android.app.AlertDialog.Builder(a).setTitle("Enable Extreme (Unsafe)?")
+                            .setMessage("Locks all CPU cores and max GPU clocks with no thermal cutoff.")
+                            .setPositiveButton("Enable", (d2, w2) -> apply.run()).setNegativeButton("Cancel", null).show();
+                    } else apply.run();
+                }).setNegativeButton("Cancel", null).show();
+        }));
+        card.addView(rProf.view);
+
+        String[] names = {"Process & I/O priority", "Adreno GPU floor boost", "CPU performance governor", "Extreme all-core lock", "Thermal safety cutoff"};
+        boolean[] init = {rCfg.prio, rCfg.gpu, rCfg.cpu, rCfg.extreme, rCfg.thermal45};
+        for (int i = 0; i < 5; i++) {
+            final int idx = i;
+            rTog[idx] = new PUi.Setting(a, "", names[idx], null).toggle(a, init[idx], (b, on) -> {
+                Feel.toggled(b, on);
+                dev.peanuts.RootBoost.Config p = dev.peanuts.RootBoost.loadConfig(a);
+                boolean[] pa = {p.prio, p.gpu, p.cpu, p.extreme, p.thermal45};
+                if (pa[idx] == on) return;
+                if (on && idx < 4) {
+                    new Thread(() -> {
+                        boolean ok = dev.peanuts.RootBoost.testRoot();
+                        a.runOnUiThread(() -> {
+                            if (ok) { dev.peanuts.RootBoost.setToggle(a, idx, true); syncUi.run(); }
+                            else { b.setChecked(false); android.widget.Toast.makeText(a, "KernelSU root denied", android.widget.Toast.LENGTH_SHORT).show(); }
+                        });
+                    }).start();
+                } else { dev.peanuts.RootBoost.setToggle(a, idx, on); syncUi.run(); }
+            });
+            rTog[idx].view.setOnClickListener(v -> rTog[idx].toggle.toggle());
+            card.addView(rTog[idx].view);
+        }
+
+        rNiceRow.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> {
+            int[] opts = {-5, -10, -15};
+            String[] labels = {"-5 (Safe)", "-10 (High)", "-15 (Aggressive)"};
+            dev.peanuts.RootBoost.Config c = dev.peanuts.RootBoost.loadConfig(a);
+            int sel = c.niceVal == -15 ? 2 : (c.niceVal == -10 ? 1 : 0);
+            new android.app.AlertDialog.Builder(a).setTitle("Priority level (renice)")
+                .setSingleChoiceItems(labels, sel, (d, w) -> {
+                    d.dismiss();
+                    dev.peanuts.RootBoost.setCustomParams(a, opts[w], c.gpuPct, c.tempCut);
+                    syncUi.run();
+                }).setNegativeButton("Cancel", null).show();
+        }));
+        card.addView(rNiceRow.view);
+
+        rGpuRow.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> {
+            int[] opts = {50, 70, 85, 100};
+            String[] labels = {"50% (Light)", "70% (Performance)", "85% (Overdrive)", "100% (Max clock lock)"};
+            dev.peanuts.RootBoost.Config c = dev.peanuts.RootBoost.loadConfig(a);
+            int sel = c.gpuPct == 100 ? 3 : (c.gpuPct == 85 ? 2 : (c.gpuPct == 50 ? 0 : 1));
+            new android.app.AlertDialog.Builder(a).setTitle("GPU floor target")
+                .setSingleChoiceItems(labels, sel, (d, w) -> {
+                    d.dismiss();
+                    dev.peanuts.RootBoost.setCustomParams(a, c.niceVal, opts[w], c.tempCut);
+                    syncUi.run();
+                }).setNegativeButton("Cancel", null).show();
+        }));
+        card.addView(rGpuRow.view);
+
+        rTempRow.view.setOnClickListener(Haptics.on(Haptics.Word.TICK, v -> {
+            int[] opts = {42, 45, 48};
+            String[] labels = {"42.0°C (Cool)", "45.0°C (Balanced)", "48.0°C (Hot)"};
+            dev.peanuts.RootBoost.Config c = dev.peanuts.RootBoost.loadConfig(a);
+            int sel = c.tempCut == 48 ? 2 : (c.tempCut == 42 ? 0 : 1);
+            new android.app.AlertDialog.Builder(a).setTitle("Thermal cutoff limit")
+                .setSingleChoiceItems(labels, sel, (d, w) -> {
+                    d.dismiss();
+                    dev.peanuts.RootBoost.setCustomParams(a, c.niceVal, c.gpuPct, opts[w]);
+                    syncUi.run();
+                }).setNegativeButton("Cancel", null).show();
+        }));
+        card.addView(rTempRow.view);
+        syncUi.run();
+
         // Developer view (dev.peanuts.smooth.DevView; under Developer › Testing): the testers' toasts and the in-game menu's tool words, or neither
         devRow = new PUi.Setting(a, "", "Developer view", null)
                 .toggle(a, dev.peanuts.smooth.DevView.on(a), (b, on) -> { Feel.toggled(b, on); dev.peanuts.smooth.DevView.on(a, on); refreshRows(); });

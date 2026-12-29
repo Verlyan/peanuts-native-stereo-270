@@ -1415,7 +1415,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         UserPicker.gone(this);
         CtrlScreen.gone(this);
         ui.removeCallbacksAndMessages(null);
-        if (rumble != null) rumble.stopAll();
+        dev.peanuts.DiscordPresence.stop(this); dev.peanuts.RootBoost.stop(); if (rumble != null) rumble.stopAll();
         if (padMotion != null) { padMotion.release(); padMotion = null; }
         if (inputManager != null) inputManager.unregisterInputDeviceListener(this);
         if (usbPads != null) { usbPads.stop(); usbPads = null; }
@@ -1676,6 +1676,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
     }
 
     // ---- The host's side of the Activity: input devices, audio focus and route, motion, lifecycle ----
+    private String rpcDriver() { try { GpuDriver.Info d = GpuDriver.selected(this, titleId()); return (d != null && d.name != null && !d.name.trim().isEmpty()) ? d.name.trim() : "System GPU"; } catch (Throwable t) { return "System GPU"; } }
     private void hostSetup() {
         presentationDeadlineUpdate();   // publish the initial display deadline once the host is ready
         inputManager = (InputManager) getSystemService(Context.INPUT_SERVICE);
@@ -2005,7 +2006,7 @@ public final class GameActivity extends Activity implements SurfaceHolder.Callba
         Native.lifecycle(3);
         rotationWatch.resume();   // told again, then every turn while resumed (#811: a half turn between the landscape sides changes no configuration)
         for (int id : pads) padSetup(id);   // the Controllers page may have changed a controller's setup while this screen was away
-        if (rumble != null) rumble.reroute(pads); if (routeReady) updateAudioRoute();
+        if (rumble != null) rumble.reroute(pads); if (routeReady) updateAudioRoute(); if (!paused) { dev.peanuts.DiscordPresence.start(this, titleId(), getIntent().getStringExtra("name"), rpcDriver()); dev.peanuts.RootBoost.start(this, titleId()); }
         if (!paused) { Native.motionStart(); if (padMotion != null) padMotion.resume(); }   // paused: the sensors stay off (they would wake the host at their rate for a frozen game); unpause starts them
     }
     private boolean resumedNow;
