@@ -25,6 +25,9 @@ jobs:
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> $GITHUB_ENV
           mkdir -p ~/.android
           echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | tr -d '\n\r ' | base64 -d > ~/.android/debug.keystore
+      - name: Fetch large shader tables
+        run: python3 scripts/tables.py get
+
       - name: Build packer stage
         run: |
           chmod +x packer/android/build.sh scripts/ondevice-stage.sh engine/peanuts/pack_worker/build.sh
